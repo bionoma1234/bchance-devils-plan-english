@@ -22,7 +22,9 @@ function calibrateSights(){
 calibrateSights();
 function lookSpeed(){return lerp(opts.sens,opts.ads*gun().handle.scale,zoom)}
 function updateSight(dt,h){
- const target=aim&&!reload&&!swapping&&!inspect?1:0;
+ // When aim is held, bring the weapon up as the support hand
+ // finishes reseating. Keep the trigger on the real action clock.
+ const target=aim&&(!reload||reload.t>.955)&&(!swapping||swapping.t>.89)&&!inspect?1:0;
  if(target!==P.sight){
   if(target&&zoom<.3)mixFX.handle('aim');
   P.sight=target;
@@ -30,7 +32,7 @@ function updateSight(dt,h){
   P.sightVelocity=0
  }
  if(zoom===target)return;
- const k=target?h.raise:58,x=zoom-target,b=P.sightVelocity+k*x,s=Math.exp(-k*dt);
+ const k=target?h.raise*(siege?1+.12*siege.ranks[11]:1):58,x=zoom-target,b=P.sightVelocity+k*x,s=Math.exp(-k*dt);
  zoom=target+(x+b*dt)*s;P.sightVelocity=(P.sightVelocity-k*b*dt)*s;
  if(abs(zoom-target)<.0001){zoom=target;P.sightVelocity=0}
 }
@@ -48,7 +50,7 @@ function resetKick(){
  P.lift=P.side=P.liftStart=P.sideStart=P.rise=P.drift=0;P.recoil=null
 }
 function recoil(a,g,step){
- const h=g.handle,pt=h.path[step],size=h.gain*lerp(1,h.brace,zoom);
+ const h=g.handle,pt=h.path[step],size=h.gain*lerp(1,h.brace,zoom)*(siege?1-.1*siege.ranks[6]:1);
  const y=pt[1]*size,x=pt[0]*size;
  P.recoil=h;
  P.lift+=y;P.side+=x;P.liftStart+=y;P.sideStart+=x;
@@ -77,45 +79,176 @@ function spawn(type,x,z,target=false){
 }
 const targets=[[-4.06,1.26,0],[0,2.6,0],[4.1,1.26,0],[-3.63,-8.2,1],[3.55,-9.4,2],[8.73,4.2,0]];
 const doors=[[0,-15.7],[-5.4,-14.4],[6.6,-15.64],[10,-6.1],[-10,-7.4],[10.8,1.7],[-10.4,2.8],[8.6,14.2],[-8.9,14.3],[0,15.7]];
-function start(pr,br=false,drop=0){
+function start(pr,br=false,drop=0,checkpoint=null){
+ siege=pr||br?null:freshSiege();
  royale=br;equipWorld(br);
  practice=pr;time=clock=wave=score=kills=shotCount=critical=connections=streak=roundEnd=next=0;damageMult=speedMult=rateMult=loadMult=1;
- P={x:0,z:11.4,h:0,vy:0,pitch:0,yaw:0,rise:0,drift:0,sight:0,sightVelocity:0,turnX:0,turnY:0,recoil:null,hp:100,max:100,cd:0,dash:0,mx:0,mz:0,inv:0,vx:0,vz:0};
+ P={sprint:0,land:0,x:0,z:11.4,h:0,vy:0,pitch:0,yaw:0,rise:0,drift:0,sight:0,sightVelocity:0,turnX:0,turnY:0,recoil:null,hp:100,max:100,cd:0,dash:0,mx:0,mz:0,inv:0,vx:0,vz:0};
  kit=pr?guns.map(g=>wpn(g.id,opts.mods[0])):opts.slots.map((id,j)=>wpn(id,opts.mods[j]));
- slot=pr?opts.slots[0]:0;resetKick();clearEffects();if(br){startRoyale(drop);play();return}setupProps();
- if(pr){queue=[];targets.forEach(([x,z,j],k)=>{spawn(j,x,z,true);enemies[k].anchor=x;enemies[k].rail=k===3?1.37:k===4?.84:0});announce('Firing range',1.7)}
- else newWave();
+ slot=pr?opts.slots[0]:0;resetKick();clearEffects();if(br){startRoyale(drop);play();return}
+ if(pr){setupProps();queue=[];targets.forEach(([x,z,j],k)=>{spawn(j,x,z,true);enemies[k].anchor=x;enemies[k].rail=k===3?1.37:k===4?.84:0});announce('Firing range',1.7)}
+ else{if(checkpoint)restoreSiege(checkpoint);newWave(!!checkpoint)}
  play()
 }
-function newWave(){
- wave++;queue=[];roundEnd=0;shots.length=0;
- if(wave===5)queue.push(3);
- let count=[0,5,8,11,14,10][wave];
- for(let i=0;i<count;i++)queue.push(wave>=3&&i%5===3?2:wave>=2&&i%3===1?1:0);
- if(wave>1){
- for(let w of kit){let g=guns[w.id];w.stock=min(g.stock,w.stock+Math.ceil(g.stock*.3));let n=min(g.cap-w.ammo,w.stock);w.ammo+=n;w.stock-=n;w.burst=w.pattern=0}
- reload=swapping=null;P.hp=min(P.max,P.hp+22)
+// Abbey Siege. Wave boundaries are the save points. Nothing transient
+// (scene nodes, active projectiles or references to enemies) is serialized.
+const SIEGE_MAX=50,SIEGE_KEY='deadAtDawnSiege1';
+const siegeKinds=[
+ // name, health, size, speed, score
+ ['Shade',65,1,1.86,100],['Harrier',46,.87,2.11,140],['Ogre',132,1.27,1.53,225],
+ ['Bell Keeper',1290,1.88,1.82,1600],['Lancer',61,.93,2.45,170],
+ ['Cantor',79,1,1.85,195],['Bulwark',126,1.26,1.72,245],
+ ['Cinder',45,.84,2.96,165],['Seer',78,.95,2.02,210],
+ ['Frost Matron',2110,1.76,2.05,2300],['The Foundry',3200,1.94,1.73,3000],
+ ['Storm Regent',4260,1.78,2.18,4000],['The Last Sun',5740,1.99,2.1,6000]
+];
+const bossKinds=[3,9,10,11,12],eliteRounds={5:4,15:5,18:6,25:6,28:7,35:7,38:8,45:8,48:4};
+const eliteNames=['The Red Lance','High Cantor','Iron Abbot','Emberheart','Blind Oracle'];
+const siegeTips=[
+ 'Keep moving and aim for the head.','Sidestep the flying Harriers’ volleys.','Keep the Ogres at range.',
+ 'Dodge the bell volleys. Jump the expanding shockwave.','Step aside when a Lancer lowers its spear.',
+ 'Cantors heal their allies. Take them out first.','Shoot above the shield to land headshots.',
+ 'Back away from a glowing Cinder before it bursts.','Seers lock their aim before firing. Move across the beam.',
+ 'Leave the blue circles before the ice strikes.','Move out of the fire rings and dodge the heavy volleys.',
+ 'Dash out of the lightning marks.','Dodge the volleys and jump the solar rings.'
+];
+const boons=[
+ ['Fury','+40% damage','#ffae64',0xff882e,10],['Haste','Faster fire & reload','#76ffed',0x4bffde,10],
+ ['Aegis','Half damage','#7cbcff',0x548bff,12],['Stasis','Slower enemies','#d0a6ff',0xac69ff,8],
+ ['Mending','+5 health / sec','#aaff9c',0x6fff78,9]
+];
+// icon, name, description, maximum rank, branch
+const perks=[
+ ['target','Deadeye','+10% weapon damage',8,'Power'],
+ ['load','Quick hands','+12% reload speed',5,'Handling'],
+ ['skull','Iron heart','+15 max health and a full heal',5,'Survival'],
+ ['load','Overdrive','+8% fire rate',5,'Power'],
+ ['play','Windstep','+6% speed and faster dash recovery',4,'Mobility'],
+ ['target','Eagle eye','+15% headshot damage',5,'Precision'],
+ ['gear','Counterweight','−10% recoil',4,'Handling'],
+ ['bell','Sanctuary','Start each wave with 10 more shield',5,'Survival'],
+ ['skull','Blood pact','Heal 1 HP on every kill',3,'Survival'],
+ ['trophy','Kingslayer','+15% damage to bosses and minibosses',5,'Power'],
+ ['bell','Long echo','Timed buffs last 2 seconds longer',4,'Relics'],
+ ['gear','Sleight of hand','+12% swap and aim speed',3,'Handling'],
+ ['play','Afterimage','Dash to slow nearby foes for 1s per rank',3,'Mobility'],
+ ['load','Scavenger','+15% reserve refill between waves',3,'Supplies'],
+ ['target','Opening shot','+25% damage on the first shot of a magazine',4,'Precision'],
+ ['bell','Last light','Once per wave, survive a lethal hit at 20 HP',1,'Survival'],
+ ['skull','Retribution','+12% damage below half health',4,'Power'],
+ ['gear','Magnet','Collect drops from 0.8 m farther away',3,'Supplies']
+];
+let siege=null;
+function freshSiege(){
+ return {ranks:perks.map(()=>0),buffs:boons.map(()=>0),ward:0,revive:false,heal:0,ice:0,hazards:[],
+   fallen:0,limit:5,boss:null,nav:null,cleared:0,tip:'',major:0,elite:0,rerolls:2,saved:false}
+}
+function readSiegeSave(){
+ try{
+  let c=JSON.parse(localStorage[SIEGE_KEY]||'null');
+  if(!c||c.v!==1||!Number.isInteger(c.nextWave)||c.nextWave<2||c.nextWave>SIEGE_MAX||
+   !Array.isArray(c.ranks)||c.ranks.length!==perks.length||c.ranks.some((r,i)=>!Number.isInteger(r)||r<0||r>perks[i][3])||
+   !Array.isArray(c.kit)||c.kit.length!==2||c.kit.some(w=>!w||!Number.isInteger(w.id)||!Number.isInteger(w.mod)||!guns[w.id]||!runes[w.mod]||!Number.isInteger(w.ammo)||w.ammo<0||w.ammo>guns[w.id].cap||
+   !Number.isInteger(w.stock)||w.stock<0||w.stock>guns[w.id].stock)||
+   ![c.score,c.hp,c.kills,c.critical,c.shotCount,c.connections,c.rerolls,c.major,c.elite,c.elapsed].every(n=>Number.isFinite(n)&&n>=0))return null;
+  return c
+ }catch{return null}
+}
+function saveSiege(){
+ const c={v:1,nextWave:wave,score,kills,critical,shotCount,connections,hp:P.hp,elapsed:time,slot,
+  kit:kit.map(w=>({id:w.id,stock:w.stock,ammo:w.ammo,mod:w.mod})),ranks:siege.ranks,
+  rerolls:siege.rerolls,major:siege.major,elite:siege.elite};
+ try{localStorage[SIEGE_KEY]=JSON.stringify(c);siege.saved=true}catch{siege.saved=false}
+}
+function clearSiegeSave(){try{delete localStorage[SIEGE_KEY]}catch{}}
+function restoreSiege(c){
+ wave=c.nextWave-1;score=c.score;kills=c.kills;critical=c.critical;connections=c.connections;shotCount=c.shotCount;
+ time=clock=c.elapsed;kit=c.kit.map(w=>({...wpn(w.id,w.mod),stock:w.stock,ammo:w.ammo}));slot=c.slot===1?1:0;
+ siege.ranks=c.ranks.slice();siege.rerolls=c.rerolls;siege.major=c.major;siege.elite=c.elite;
+ P.max=100+15*siege.ranks[2];P.hp=clamp(c.hp,1,P.max);siege.saved=true
+}
+function refreshSiegeStats(){
+ const r=siege.ranks;
+ damageMult=(1+r[0]*.1)*(siege.buffs[0]>0?1.4:1);
+ speedMult=(1+r[4]*.06)*(siege.ice>0?.75:1);
+ rateMult=(1+r[3]*.08)*(siege.buffs[1]>0?1.3:1);
+ loadMult=(1+r[1]*.12)*(siege.buffs[1]>0?1.45:1)
+}
+function bless(i){
+ if(!perks[i]||siege.ranks[i]>=perks[i][3])return false;
+ siege.ranks[i]++;
+ if(i===2){P.max+=15;P.hp=P.max}
+ refreshSiegeStats();return true
+}
+function gainBoon(id){
+ let b=boons[id];siege.buffs[id]=b[4]+2*siege.ranks[10];
+ if(id===4)siege.heal=0;
+ refreshSiegeStats();message(b[0]+'   ·   '+b[1],1.68);clack(1.62)
+}
+function siegePlan(n){
+ const chapter=floor((n-1)/10),boss=n%10===0?bossKinds[chapter]:0,elite=eliteRounds[n]||0;
+ // Interleave pressure waves, ranged groups and mixed assaults. Introduce
+ // each new enemy in the first group before combining it with others.
+ const solo={2:1,3:2,4:4,6:5,8:6,11:7,13:8};
+ const patterns=[[0,4,0,7,2,1],[1,0,8,1,2,4],[2,6,0,5,1,4],[4,0,7,4,1,0],
+ [0,1,2,5,6,4],[5,2,0,8,6,0],[7,7,4,0,2,8],[6,1,0,5,4,2],[8,4,2,7,6,5],[0,1,4,2,7,0]];
+ const pool=patterns[n%10].filter(i=>n>=[1,2,3,10,4,6,8,11,13][i]);
+ const count=n<5?3+n*2:8+floor(n*.32)+(n%5===4?3:0)-(boss?3:0);
+ let list=[];
+ if(boss||elite||solo[n])list.push(boss||elite||solo[n]);
+ for(let i=list.length;i<count;i++)list.push(i%5===1?0:pool[(i+chapter)%pool.length]||0);
+ const lead=boss||elite||solo[n]||pool.find(v=>v>1)||0;
+ return {list,boss,elite,lead,name:boss?siegeKinds[boss][0]:elite?eliteNames[elite-4]:solo[n]?siegeKinds[lead][0]+'s':'',
+  hint:siegeTips[lead]}
+}
+function newWave(resuming=false){
+ if(wave>=SIEGE_MAX)return;
+ wave++;
+ const plan=siegePlan(wave),r=siege.ranks;
+ queue=plan.list;roundEnd=streak=lastKO=0;
+ // A fresh arena per wave prevents dead actors, spent shells and
+ // abandoned loot accumulating over a full fifty-wave game.
+ clearEffects();setupProps();resetKick();cancelTrigger();
+ Object.assign(P,{x:0,z:11.4,yaw:0,pitch:0,h:0,vx:0,vy:0,vz:0,land:0,sprint:0,sight:0,sightVelocity:0,cd:0,dash:0,inv:.86});
+ Object.assign(siege,{nav:pathGrid(),boss:null,fallen:0,limit:min(11,4+Math.ceil(wave/5)+floor(wave/18)),tip:plan.hint,
+   ice:0,ward:10*r[7],revive:!!r[15],heal:0,cleared:wave-1});
+ siege.buffs.fill(0);siege.hazards.length=0;refreshSiegeStats();
+ if(wave>1&&!resuming){
+  for(let w of kit){
+   let g=guns[w.id];w.stock=min(g.stock,w.stock+Math.ceil(g.stock*(.36+r[13]*.15)));
+   let add=min(g.cap-w.ammo,w.stock);w.ammo+=add;w.stock-=add
+  }
+  P.hp=min(P.max,P.hp+24);
+  if((wave-1)%10===0){P.hp=P.max;siege.rerolls=min(4,siege.rerolls+1)}
+  saveSiege()
  }
- next=.5;for(let i=0;i<(wave===5?2:3);i++)releaseEnemy(i);
- announce(wave===5?'The bell keeper':'Wave '+wave+'  /  5',1.82);toll()
+ for(let w of kit){w.burst=w.cool=w.pattern=0;w.age=3}
+ for(let id of new Set(queue))prepareSiegeMob(id);
+ next=plan.boss?2:.78;
+ for(let i=0;i<(plan.boss?2:min(5,3+floor(wave/16)));i++)releaseEnemy(i);
+ announce(plan.boss?(wave===SIEGE_MAX?'Final wave':'Boss wave'):plan.elite?'Miniboss':plan.name||'Wave '+wave+'  /  '+SIEGE_MAX,1.55);toll()
 }
 function releaseEnemy(first=-1){
  if(!queue.length)return;
- let type=queue.shift(),points=doors.filter(([x,z])=>hypot(P.x-x,P.z-z)>9&&!enemies.some(e=>!e.dead&&hypot(e.x-x,e.z-z)<2.2));
- let [x,z]=wave===1&&first>=0?[[0,-1.2],[-4.77,-4.1],[5.2,-5]][first]:pick(points.length?points:doors);
- if(type===3){[x,z]=P.z>-5?[0,-13.4]:[0,12.7]}
- spawn(type,x,z)
+ const kind=queue.shift(),boss=kind===3||kind>=9,elite=first===0&&!!eliteRounds[wave];
+ const info=siegeKinds[kind],large=elite||boss;
+ const points=doors.filter(([x,z])=>hypot(P.x-x,P.z-z)>9&&!enemies.some(e=>!e.dead&&hypot(e.x-x,e.z-z)<2.2));
+ const side=wave%2?1:-1;
+ let [x,z]=first===0?[0,large?-5.6:-1.2]:first===1?[(-4.77+sin(wave)*.7)*side,-4.1+cos(wave)*2]:first===2?[(5.2+.52*cos(wave))*side,-5+sin(wave)*1.42]:pick(points.length?points:doors);
+ spawn(0,x,z);
+ let e=enemies[enemies.length-1],s=info[2]*(elite?1.48:1);
+ let hp=boss?info[1]:elite?360+wave*28:Math.round(info[1]*(1+.025*(wave-1)));
+ let guard=kind===6?Math.round(hp*.48):0;
+ Object.assign(e,{kind,s,hp,max:hp,elite,boss,guard,guardMax:guard,name:elite?eliteNames[kind-4]:info[0],
+  base:kind===1?.97:kind===8?.7:.08,phase2:false,charge:0,action:0,sense:0,routeAt:0,path:null,wind:0,
+  pace:info[3]*(1+.012*(wave-1)),wait:large?1.12:rnd(.75,1.78),heading:0,visible:false});
+ e.y=e.base;e.heading=atan2(P.x-x,P.z-z);collide(e,s*.42);
+ if(large)siege.boss=e
 }
-const perks=[
- ['target','Deadeye','Deal 25% more damage.',()=>damageMult+=.25],
- ['bell','Quick hands','Reload 25% faster.',()=>loadMult+=.25],
- ['skull','Iron heart','Gain 25 max health and heal fully.',()=>{P.max+=25;P.hp=P.max}],
- ['load','Overdrive','Raise your fire rate by 20%.',()=>rateMult+=.2],
- ['play','Windstep','Move 15% faster and dash more often.',()=>speedMult+=.15]
-];
+
 function requestSwap(k){
  if(state!=='play'||swapping||k===slot||k<0||k>=kit.length)return;
- action().burst=0;swapping={t:0,k,d:guns[kit[k].id].handle.draw};reload=null;autodelay=0;inspect=0;cancelTrigger();mixFX.handle('stow')
+ action().burst=0;swapping={t:0,k,previous:reload,inspection:inspect,d:guns[kit[k].id].handle.draw/(siege?1+.12*siege.ranks[11]:1)};reload=null;autodelay=0;inspect=0;cancelTrigger();mixFX.handle('stow')
 }
 function requestReload(auto=false){
  if(state!=='play'||swapping||reload)return;
@@ -226,7 +359,18 @@ function floatNum(e,n,crit,origin=point(e,1.65)){
  numbers.push({id:e.id,p:origin,n,t:.72,crit,off:rnd(-.45,.45)})
 }
 function hurt(e,n,crit=false,mod=-1,v=null){
- if(e.dead)return;let actual=Math.ceil(n);e.hp-=actual;e.hit=.096;e.flash=.073;
+ if(e.dead)return;
+ if(siege){
+  const r=siege.ranks;
+  if(crit)n*=1+r[5]*.15;
+  if(e.boss||e.elite)n*=1+r[9]*.15;
+  if(P.hp<P.max*.5)n*=1+r[16]*.12;
+  if(!crit&&e.guard>0&&v&&v[0]*sin(e.heading)+v[2]*cos(e.heading)<-.4){
+   const blocked=min(e.guard,n*.8);e.guard-=blocked;n-=blocked;
+   if(!e.guard){burst(point(e),14,0xffaf6a,4);crack('metal',point(e));message('Shield broken')}
+  }
+ }
+ let actual=Math.ceil(n);e.hp-=actual;e.hit=.096;e.flash=.073;
  if(v){e.dx+=v[0]*actual*.046/e.s;e.dz+=v[2]*actual*.046/e.s}
  if(mod===0){e.burn=1.7;e.tick=.38}
  if(mod===1)e.slow=2;
@@ -235,17 +379,19 @@ function hurt(e,n,crit=false,mod=-1,v=null){
  e.dead=true;e.respawn=1.38;hitType='kill';if(crit)critical++;
  let p=point(e);burst(p,26,crit?0xffb539:0xc32d55,6);burst(p,14,0xffe4a3,4);flareAt(p,.31,1.33,'255,63,54');
  mixFX.killSound(e,crit);if(royale){royaleKill(e,crit,mod);return}
- if(!practice){
- streak=time-lastKO<3.2?min(streak+1,5):1;lastKO=time;
- let value=([100,140,225,1300][e.kind]+(crit?75:0))*streak;score+=value;kills++;
- message((crit?'Headshot':'Vanquished')+'  +'+value+(streak>1?'  ×'+streak:''),1.12);
- if(mod===2)P.hp=min(P.max,P.hp+4);
- if(kills%3===0||random()<.26)power.push({x:e.x,z:e.z,type:(kills%3===0&&P.hp<P.max)?1:0})
- }else{kills++;message(crit?'Headshot':'Target down',.66)}
+ if(siege)siegeKill(e,crit,mod);
+ else{kills++;message(crit?'Headshot':'Target down',.66)}
 }
 function hurtPlayer(n,x,z,source="Impact"){
  if(practice||P.inv>0||state!=='play')return;
  let armorBefore=P.armor;if(royale){let absorbed=min(P.armor,Math.ceil(n*.63));P.armor-=absorbed;n-=absorbed;BR.cause=source;BR.heal=0}
+ if(siege){
+  if(siege.buffs[2]>0)n=Math.ceil(n*.5);
+  const block=min(n,siege.ward);siege.ward-=block;n-=block;
+  if(siege.revive&&n>=P.hp){
+   siege.revive=false;P.hp=min(P.max,20);P.inv=2.2;message('Last light   ·   2s protection',1.9);toll();return
+  }
+ }
  P.hp=max(0,P.hp-n);P.inv=.45;wound=.68;hurtDir=atan2(x-P.x,P.z-z);shake=.11;
  mixFX.damage(x,z,armorBefore>0&&!P.armor);if(!P.hp)finish(false)
 }
@@ -288,6 +434,7 @@ function fireGun(){
  if(g.mode==='burst')step=2-a.burst;
  step%=h.path.length;a.pattern=(step+1)%h.path.length;
  let connected=false,crit=false;
+ const shotPower=damageMult*(siege&&a.ammo===g.cap?1+.25*siege.ranks[14]:1);
  const start=at(M(...o,pitch,-yaw),lerp(.162,0,zoom),-.197,-1.34);
  const right=wide||g.id===4&&spread>0?[cos(yaw),0,sin(yaw)]:null,up=right&&cross(right,dir);
  const group=wide?g.groups[step]:null,through=g.mode==='pierce'||g.mode==='bolt';
@@ -320,7 +467,7 @@ function fireGun(){
  if(through)hits.sort((a,b)=>a.t-b.t);
  for(let i=0;i<(through?hits.length:closest?1:0);i++){
  let foe=through?hits[i].e:closest,range=through?hits[i].t:end,isHead=through?hits[i].head:critHead;
- let p=add(o,times(v,range)),n=g.dmg*damageMult*(isHead?1.85:1)*(count>1?clamp(1.25-range*.043,.33,1):1);
+ let p=add(o,times(v,range)),n=g.dmg*shotPower*(isHead?1.85:1)*(count>1?clamp(1.25-range*.043,.33,1):1);
  hurt(foe,n,isHead,currentMod(),v);connected=true;crit||=isHead;
  burst(p,isHead?7:4,isHead?0xffd575:0xff4a51,2.84);flareAt(p,.12,.57,'255,108,60');
  if(g.mode==='arc'){
@@ -348,7 +495,7 @@ function fireGun(){
   crack(surface,p)
  }
  }
- if(g.mode==='blast'&&end<120){let c=add(p,times(v,-.16));explosion(c,3.1,47*damageMult);burst(c,22,0xff8139,5);flareAt(c,.38,2.28);if(!(block.b?.type==='keg'&&block.b.hp<=0))crack('keg',c)}
+ if(g.mode==='blast'&&end<120){let c=add(p,times(v,-.16));explosion(c,3.1,47*shotPower);burst(c,22,0xff8139,5);flareAt(c,.38,2.28);if(!(block.b?.type==='keg'&&block.b.hp<=0))crack('keg',c)}
  if(g.id===3)trace(start,p,false,.135);
  else if(l<4)trace(start,p,g.id===8,g.id===8?.116:.061)
  }
@@ -363,7 +510,11 @@ function collide(p,r){
  if(d===0){let cx=b.w-abs(p.x-b.x),cz=b.d-abs(p.z-b.z);if(cx<cz)p.x=b.x+(p.x>=b.x?1:-1)*(b.w+r);else p.z=b.z+(p.z>=b.z?1:-1)*(b.d+r)}else if(d<r*r){let t=r/sqrt(d)-1;p.x+=x*t;p.z+=z*t}
  }}
 function dash(){
- if(P.cd>0)return;let x=Number(!!keys.KeyD)-Number(!!keys.KeyA)+joy[0],z=Number(!!keys.KeyW)-Number(!!keys.KeyS)-joy[1];if(!x&&!z)z=1;
+ if(P.cd>0)return;
+ if(siege&&siege.ranks[12])for(let e of enemies)if(!e.dead&&squareD(e,P)<49){
+  e.slow=max(e.slow,siege.ranks[12]);flareAt(point(e),.18,.84,'97,182,255')
+ }
+ let x=Number(!!keys.KeyD)-Number(!!keys.KeyA)+joy[0],z=Number(!!keys.KeyW)-Number(!!keys.KeyS)-joy[1];if(!x&&!z)z=1;
  let d=hypot(x,z);P.mx=(x*cos(P.yaw)+z*sin(P.yaw))/d;P.mz=(x*sin(P.yaw)-z*cos(P.yaw))/d;P.cd=1.84/speedMult;P.dash=.164;P.inv=max(P.inv,.21);if(royale)BR.heal=0;whoosh()
 }
 function playerTick(dt){
@@ -381,7 +532,13 @@ function playerTick(dt){
   if(horizontal)P.yaw+=horizontal*dt*speed*lerp(.34,2.16,smooth(abs(P.turnX)/.11));
   if(vertical)P.pitch=clamp(P.pitch+vertical*dt*speed*lerp(.245,1.46,smooth(abs(P.turnY)/.11)),-1.38,1.38)
  }else P.turnX=P.turnY=0;
- let speed=(royale&&BR.heal>0?.58:1)*(keys.ShiftLeft||keys.ShiftRight?7.32:5.27)*speedMult*lerp(1,h.strafe,zoom);
+ // Sprint is visual, never a firing cooldown. Ease out before reaching
+ // the sights, even when the player keeps holding Shift.
+ let run=keys.ShiftLeft||keys.ShiftRight||touchMode&&hypot(...joy)>.94;
+ let sprinting=run&&!aim&&!pressed&&!mouse&&!reload&&!swapping&&!inspect&&!action().burst&&action().age>.17;
+ let speed=(royale&&BR.heal>0?.58:1)*(run&&!aim?7.32:5.27)*speedMult*lerp(1,h.strafe,zoom);
+ P.sprint=lerp(P.sprint,sprinting?span(moveSpeed,.24,.98):0,1-Math.exp(-dt*(sprinting?13:36)));
+ P.land*=Math.exp(-dt*16);
  P.vx=lerp(P.vx,(x*cos(P.yaw)+z*sin(P.yaw))*speed/d,1-Math.exp(-dt*20));
  P.vz=lerp(P.vz,(x*sin(P.yaw)-z*cos(P.yaw))*speed/d,1-Math.exp(-dt*20));
  P.cd=max(0,P.cd-dt);P.dash=max(0,P.dash-dt);P.inv=max(0,P.inv-dt);
@@ -389,10 +546,15 @@ function playerTick(dt){
  P.x+=(P.dash>0?P.mx*24.6:P.vx)*dt;P.z+=(P.dash>0?P.mz*24.6:P.vz)*dt;collide(P,.34);
  moveSpeed=clamp(hypot(P.vx,P.vz)*.158);let before=floor(stride/PI);stride+=min(dt*moveSpeed*12,hypot(P.x-oldX,P.z-oldZ)*1.9);
  if(floor(stride/PI)!==before&&P.h===0&&P.dash<=0)mixFX.step();
- P.vy-=dt*20;P.h+=P.vy*dt;if(P.h<=0){if(P.vy< -3)mixFX.step(true);P.h=0;P.vy=0}
+ P.vy-=dt*20;P.h+=P.vy*dt;if(P.h<=0){if(P.vy< -3){P.land=min(1,-P.vy/6);mixFX.step(true)}P.h=0;P.vy=0}
  let decay=Math.exp(-dt*16);shotKick*=Math.exp(-dt*(6+h.settle*.8));swayX*=decay;swayY*=decay;
- for(let i=power.length-1;i>=0;i--)if(distance(power[i],P)<1.31){
- let a=power[i];if(royale&&a.type>=2){if(collectSupply(a))power.splice(i,1);continue}if(a.type){if(P.hp>=P.max)continue;P.hp=min(P.max,P.hp+27);message('+27 health')}
+ const reach=siege?1.31+.8*siege.ranks[17]:1.31;
+ for(let i=power.length-1;i>=0;i--){
+ let a=power[i];
+ if(a.until&&time>=a.until){power.splice(i,1);continue}
+ if(squareD(a,P)>=reach*reach)continue;
+ if(siege&&a.boon!=null){gainBoon(a.boon);power.splice(i,1);continue}
+ if(royale&&a.type>=2){if(collectSupply(a))power.splice(i,1);continue}if(a.type){if(P.hp>=P.max)continue;P.hp=min(P.max,P.hp+27);message('+27 health')}
  else{for(let w of kit)w.stock=min(guns[w.id].stock,w.stock+2*guns[w.id].cap);message(practice?'Unlimited reserves':'Ammunition collected')}
  power.splice(i,1);clack(1.6)
  }
@@ -403,44 +565,217 @@ function mobTick(e,dt){
  if(e.burn>0){e.burn-=dt;e.tick-=dt;if(e.tick<=0){e.tick=.38;hurt(e,5);burst(point(e),3,lava,1.33);if(e.dead)return}}
  e.y=e.base+.094*sin(e.phase+time*2.48);
  if(practice){e.x=e.anchor+e.rail*sin(time*1.05+e.phase);return}
- let t=dt*(e.slow>0?.53:1),dx=P.x-e.x,dz=P.z-e.z,d=max(.001,hypot(dx,dz)),vx=dx/d,vz=dz/d;
- let boss=e.kind===3,shooter=boss||e.kind===1,reach=boss?3.06:1.19*e.s+.31,visible=los(point(e),[P.x,P.h+1.1,P.z]);
- let forward=shooter&&visible&&d<(boss?6:10.6)?(d<4?-1:0):1;
- let strafe=shooter&&visible?.64*e.sign:.115*sin(time*1.48+e.phase);
- let speed=([1.81,1.92,1.49,1.9][e.kind]+wave*.13)*(e.wind>0?.24:1)*span(e.appear,0,.52);
- if(!shooter&&d<reach*.85)forward=0;
- if(e.side>0){e.side-=t;strafe=e.sign;forward=.27}
+ siegeMob(e,dt)
+}
+function siegeKill(e,crit,mod){
+ const r=siege.ranks;
+ streak=time-lastKO<3.2?min(streak+1,5):1;lastKO=time;
+ const value=((e.elite?800:siegeKinds[e.kind][4])+(crit?75:0))*streak;
+ score+=value;kills++;siege.fallen++;
+ if(e.boss)siege.major++;if(e.elite)siege.elite++;
+ if(e.elite||e.boss){
+  siege.hazards.length=0;P.hp=min(P.max,P.hp+25);
+  announce(e.name+' defeated',1.28);toll()
+ }
+ message((crit?'Headshot':'Vanquished')+'  +'+value+(streak>1?'  ×'+streak:''),1.04);
+ P.hp=min(P.max,P.hp+(mod===2?4:0)+r[8]);
+ if(e.elite||e.boss||siege.fallen%6===2){
+  // Rotate through every temporary blessing. The first in each wave
+  // also gives the player a reason to leave the spawn point.
+  let id=(wave-1+floor(siege.fallen/6))%boons.length;
+  power.push({x:e.x,z:e.z,type:0,boon:id,until:time+15})
+ }else if(kills%3===0||random()<.24)power.push({x:e.x,z:e.z,type:kills%3===0&&P.hp<P.max?1:0,until:time+23});
+ if(power.length>18)power.shift()
+}
+function siegeTick(dt){
+ let b=siege.buffs,expired=false;
+ if(siege.ice>0&&(siege.ice=max(0,siege.ice-dt))===0)expired=true;
+ if(b[4]>0){
+  siege.heal+=dt;
+  while(siege.heal>=.2){siege.heal-=.2;P.hp=min(P.max,P.hp+1)}
+ }
+ for(let i=0;i<b.length;i++)if(b[i]>0&&(b[i]=max(0,b[i]-dt))===0)expired=true;
+ if(expired)refreshSiegeStats();
+ const zones=siege.hazards;
+ for(let i=zones.length-1;i>=0;i--){
+  const a=zones[i];a.t-=dt;
+  if(a.ring){
+   a.r+=dt*a.speed;
+   if(!a.hit&&abs(distance(P,a)-a.r)<.42&&P.h<.37&&los([a.x,.6,a.z],eye())){
+    a.hit=true;hurtPlayer(a.dmg,a.x,a.z)
+   }
+  }
+  if(a.t>0)continue;
+  if(!a.ring){
+   const p=[a.x,.15,a.z];
+   burst(p,15,a.color,4.5);flareAt(p,.25,a.r,a.rgb);
+   if(squareD(P,a)<a.r*a.r&&P.h<.9&&los(p,eye())){
+    if(!P.inv&&a.frost){siege.ice=1.6;refreshSiegeStats()}
+    hurtPlayer(a.dmg,a.x,a.z)
+   }
+   sfx(a.frost?940:158,48,.24,.21,'triangle')
+  }
+  zones.splice(i,1)
+ }
+}
+function markZone(x,z,r,delay,dmg,kind,ring=false){
+ if(siege.hazards.length>=12)return;
+ const frost=kind===9,storm=kind===11;
+ siege.hazards.push({x,z,r,t:delay,max:delay,dmg,frost,ring,speed:7.4,
+  color:frost?0x54ecff:storm?0xb79aff:0xff5017,
+  rgb:frost?'85,211,255':storm?'204,149,255':'255,83,21'})
+}
+function fireFan(e,count,spread,speed,dmg){
+ let p=point(e,1.22),y=1.13+e.lockH-p[1],x=e.lockX-e.x,z=e.lockZ-e.z;
+ let len=hypot(x,z)||1,heading=atan2(x,z),k=speed/(hypot(len,y)||1);
+ for(let i=0;i<count&&shots.length<52;i++){
+  const d=heading+spread*(i-(count-1)*.5);
+  shots.push({p,v:[sin(d)*len*k,y*k,cos(d)*len*k],dmg,t:4.5,kind:e.kind,from:e.name})
+ }
+ sfx(570,119,.35,.12,'triangle',0,sin(heading+viewYaw()))
+}
+function bossCast(e){
+ let kind=e.kind,faster=e.phase2,i=e.action++,x=e.lockX,z=e.lockZ;
+ if(kind===12)kind=[3,9,10,11][i%4];
+ if(kind===3){
+  fireFan(e,faster?7:5,.145,9.65,15);
+  if(faster||i%2===0)markZone(e.x,e.z,.4,3.4,17,3,true)
+ }else if(kind===9){
+  markZone(x,z,2.7,.98,18,9);
+  if(faster)for(let side of [-1,1])markZone(x+side*3.8,z+side*1.7,2,1.27,18,9);
+  fireFan(e,3,.23,9.5,13)
+ }else if(kind===10){
+  for(let side of [-1,0,1])markZone(x+side*3,z,2,.92+.17*(side+1),22,10);
+  fireFan(e,faster?7:3,.18,11,17)
+ }else{
+  for(let j=0;j<(faster?5:3);j++)markZone(x+P.vx*j*.24,z+P.vz*j*.24,1.75,.74+j*.18,19,11);
+  fireFan(e,3,.12,14,15)
+ }
+ if(e.kind===12&&faster&&kind!==3)markZone(e.x,e.z,.4,3.4,19,3,true);
+ e.wait=faster?1.13:1.71
+}
+function siegeAttack(e,d,reach){
+ e.castAt=time;
+ const kind=e.kind,melee=d<reach+.51&&P.h<1.2;
+ if(e.boss){bossCast(e);return}
+ e.wait=e.elite?1.05:1.76;
+ if(kind===4){
+  e.charge=.46;e.charged=false;e.wait=1.9
+ }else if(kind===7){
+  const p=point(e,.45),r=e.elite?3.9:2.72;
+  burst(p,21,0xff732e,5.3);flareAt(p,.33,3.2);crack('keg',p);
+  if(d<r&&los(p,eye()))hurtPlayer(e.elite?27:18,e.x,e.z,e.name);
+  if(!e.elite){e.dead=true;return}
+  markZone(e.x,e.z,.3,2,13,7,true);e.wait=2.2
+ }else if(kind===5){
+  let target=null,best=11*11;
+  for(let a of enemies){
+   if(a===e||a.dead||a.hp>=a.max||a.kind===5||a.boss||a.elite)continue;
+   const q=squareD(e,a);
+   if(q<best&&los(point(e),point(a))){target=a;best=q}
+  }
+  if(target){
+   target.hp=min(target.max,target.hp+Math.ceil(target.max*.33));
+   trace(point(e,1.35),point(target),true,.26);flareAt(point(target),.52,1.52,'88,255,187')
+  }
+  if(!target||e.elite)fireFan(e,e.elite?5:1,.13,8.4,11)
+ }else if(kind===8||kind===1){
+  fireFan(e,e.elite?3:1,.087,kind===8?24:7.54,kind===8?20:11);e.wait=kind===8?2.15:2.08
+ }else{
+  if(melee&&los(point(e),[P.x,P.h+1.1,P.z]))hurtPlayer(kind===2?21:kind===6?18:13,e.x,e.z,e.name);
+  if(e.elite)markZone(e.x,e.z,.4,2.68,17,6,true);
+  e.wait=1.13
+ }
+}
+function siegeMob(e,dt){
+ const kind=e.kind,boss=e.boss,heavy=boss||e.elite;
+ if(heavy&&!e.phase2&&e.hp<=e.max*.5){
+  e.phase2=true;flareAt(point(e),.64,2.9);toll();message(e.name+'   ·   Enraged',1.15)
+ }
+ const t=dt*(e.slow>0?.53:1)*(siege.buffs[3]>0?.54:1);
+ let dx=P.x-e.x,dz=P.z-e.z,d=max(.001,hypot(dx,dz)),vx=dx/d,vz=dz/d;
+ const shooter=boss||kind===1||kind===5||kind===8;
+ const reach=kind===7?(e.elite?3.41:2.23):1.19*e.s+.31;
+ if(kind===6&&!e.wind)e.heading=atan2(dx,dz);
+ if(e.charge>0){
+  const speed=e.elite?23:18;
+  e.charge=max(0,e.charge-t);if(!e.charge)e.castAt=time;
+  e.x+=sin(e.heading)*speed*t;e.z+=cos(e.heading)*speed*t;collide(e,.42*e.s);
+  if(!e.charged&&distance(e,P)<e.s*.76+.52&&P.h<1.12&&los(point(e),eye())){
+   e.charged=true;hurtPlayer(e.elite?23:15,e.x,e.z,e.name)
+  }
+  return
+ }
+ // Obstacle and path checks run at a lower rate than motion. Each
+ // enemy keeps its path through the courtyard until the next corner.
+ e.sense-=dt;e.routeAt-=dt;
+ if(e.sense<=0){
+  e.sense=.09+.011*(e.id%5);e.visible=los(point(e,1.12),[P.x,P.h+1.1,P.z]);
+  if(clearWalk(e,P,e.s*.41)){e.path=null;e.stuck=0}
+  else if(e.routeAt<=0&&(!e.visible||!shooter)){
+   e.path=siege.nav.route(e,P);e.routeAt=.61+.055*(e.id%5)
+  }
+ }
+ const visible=e.visible;
+ let strafe=shooter&&visible?.62*e.sign:.105*sin(time*1.48+e.phase);
+ let forward=shooter&&visible&&d<(boss?8:kind===8?14:10.6)?(d<4?-1:0):1;
+ if(e.path?.length&&!(shooter&&visible)){
+  let pt=e.path[e.path.length-1],l=distance(e,pt);
+  if(l<.66)e.path.pop();
+  else{vx=(pt.x-e.x)/l;vz=(pt.z-e.z)/l;strafe=0}
+ }
+ if(!shooter&&visible&&d<reach*.84)forward=0;
+ if(e.side>0){e.side-=t;strafe=e.sign;forward=.21}
  let mx=vx*forward+vz*strafe,mz=vz*forward-vx*strafe;
- for(let other of enemies){if(other===e||other.dead)continue;let l=distance(e,other);if(l<.58*(e.s+other.s)&&l>.001){mx+=(e.x-other.x)/l;mz+=(e.z-other.z)/l}}
- let prev=[e.x,e.z];e.x+=mx*speed*t+e.dx*dt;e.z+=mz*speed*t+e.dz*dt;e.dx*=1-9*dt;e.dz*=1-9*dt;collide(e,.42*e.s);
- if(forward&&hypot(prev[0]-e.x,prev[1]-e.z)<speed*t*.5)e.stuck+=t;else e.stuck=max(0,e.stuck-t*2);
- if(e.stuck>.19){e.stuck=0;e.side=rnd(.8,1.75);if(random()<.18)e.sign*=-1}
+ for(let other of enemies){
+  if(other===e||other.dead)continue;
+  let q=squareD(e,other),space=.56*(e.s+other.s);
+  if(q<space*space&&q>.00001){let l=sqrt(q);mx+=(e.x-other.x)/l;mz+=(e.z-other.z)/l}
+ }
+ const speed=e.pace*(e.wind>0?.08:1)*(e.phase2?1.23:1)*span(e.appear,0,.52);
+ let px=e.x,pz=e.z;
+ e.x+=mx*speed*t+e.dx*dt;e.z+=mz*speed*t+e.dz*dt;e.dx*=1-9*dt;e.dz*=1-9*dt;
+ if(siege.nav.near(e)||heavy||abs(e.x)>14.5||abs(e.z)>16.15)collide(e,.42*e.s);
+ if(forward&&e.wind<=0&&hypot(px-e.x,pz-e.z)<speed*t*.45)e.stuck+=t;else e.stuck=max(0,e.stuck-2*t);
+ if(e.stuck>.33){e.side=.56;e.stuck=0;e.sign*=-1;e.routeAt=0}
  e.wait-=t;
  if(e.wind>0){
- e.wind-=t;
- if(e.wind<=0){
- if(shooter){
- let p=point(e,1.29),v=norm(sub([P.x,1.13+P.h,P.z],p));
- for(let k=boss?-2:0;k<=(boss?2:0);k++){
- let dir=at(M(0,0,0,0,k*.15),...v);
- shots.push({p,v:times(dir,boss?9.77:7.54),dmg:boss?15:11,t:5})
+  e.wind=max(0,e.wind-t);
+  if(!e.wind)siegeAttack(e,d,reach)
+ }else if(e.wait<=0&&visible&&d<(shooter?28:kind===4?9.3:reach)){
+  e.wind=e.castTime=boss?.78:kind===8?.97:kind===7?.63:kind===4?.54:shooter?.55:.38;
+  e.lockX=P.x;e.lockZ=P.z;e.lockH=P.h;e.heading=atan2(dx,dz);
+  mixFX.warn(e)
  }
- sfx(570,119,.35,.12,'triangle',0,sin(atan2(-dx,dz)-P.yaw));e.wait=boss?1.76:2.21
- }else{
- if(d<reach+.43&&visible&&P.h<1.19)hurtPlayer(e.kind===2?21:13,e.x,e.z);e.wait=1.1
- }}}
- else if(e.wait<=0&&visible&&d<(shooter?23:reach)){e.wind=shooter?.6:.4;mixFX.warn(e)}
 }
+function siegeAdvance(dt){
+ let count=0;
+ for(let e of enemies)if(!e.dead)enemies[count++]=e;
+ enemies.length=count;
+ if(queue.length&&(next-=dt)<=0&&count<siege.limit){
+  releaseEnemy();count++;next=max(.46,1.15-.017*wave)*(siege.boss&&!siege.boss.dead?1.32:1)
+ }
+ if(!count&&!queue.length){
+  if(!roundEnd){
+   roundEnd=time+1.06;shots.length=0;siege.hazards.length=0;score+=wave*150;siege.cleared=wave
+  }else if(time>=roundEnd){
+   roundEnd=0;
+   if(wave===SIEGE_MAX){clearSiegeSave();finish(true)}else choosePerk()
+  }
+ }
+}
+
 function tick(dt){
  time+=dt;clock+=dt;
  flash=max(0,flash-dt);shake=max(0,shake-dt);wound=max(0,wound-dt);hitTime=max(0,hitTime-dt);popTime=max(0,popTime-dt);bannerTime=max(0,bannerTime-dt);inspect=max(0,inspect-dt);cinema=max(0,cinema-dt);
- playerTick(dt);armsTick(dt);
+ if(siege){siegeTick(dt);if(state!=='play')return}
+ playerTick(dt);armsTick(dt);if(state!=='play')return
  if(royale){royaleTick(dt);if(state!=='play')return}
  else for(let e of enemies){mobTick(e,dt);if(state!=='play')return}
  mixFX.listen();
  for(let j=shots.length-1;j>=0;j--){
  let a=shots[j],p=add(a.p,times(a.v,dt)),b=hypot(P.x-p[0],P.z-p[2])<.55&&p[1]>P.h-.13&&p[1]<P.h+1.93;
- if(b||!los(a.p,p)||(a.t-=dt)<0){if(b)hurtPlayer(a.dmg,a.p[0],a.p[2],"Spitter");burst(p,5,lava,1.96);shots.splice(j,1)}
+ if(b||!los(a.p,p)||(a.t-=dt)<0){if(b)hurtPlayer(a.dmg,a.p[0],a.p[2],a.from||"Spitter");burst(p,5,lava,1.96);shots.splice(j,1)}
  else a.p=p
  }
  if(state!=='play')return;
@@ -449,10 +784,5 @@ function tick(dt){
  if(f.v){f.v[1]-=f.gravity*dt;f.p=add(f.p,times(f.v,dt));if(f.p[1]<.046){if(f.casing&&!f.landed){f.landed=true;mixFX.casing(f.p,f.casing===2)}f.v[1]=abs(f.v[1])*.32;f.p[1]=.046}}
  }}
  if(practice||royale)return;
- let living=enemies.filter(e=>!e.dead).length;
- if(queue.length&&(next-=dt)<=0&&living<min(4+wave,8)){releaseEnemy();living++;next=1.41-wave*.094}
- if(!living&&!queue.length){
- if(!roundEnd){roundEnd=time+1.12;shots.length=0;score+=wave*150}
- else if(time>=roundEnd){roundEnd=0;if(wave===5)finish(true);else choosePerk()}
- }
+ siegeAdvance(dt)
 }

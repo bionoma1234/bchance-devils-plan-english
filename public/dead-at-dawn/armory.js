@@ -69,15 +69,45 @@ for(let g of guns)if(g.pellets>1){
   return rays
  })
 }
+// Weapon-space poses. Each row specifies the service pose, sprint carry,
+// shoulder arc and draw path. Distances are metres and angles radians.
+// All motion follows the live action clocks, even after a handling upgrade.
+function motion(load,run,aim,swap){return {load,run,aim,swap}}
+const weaponMotion=[
+ // Vesper: roll the drum out, carry it low and swing it up from the right.
+ motion([.183,-.168,-.895,.316,.423,-.47],[.27,-.36,-.774,-.116,.62,-.36],[.033,.024,.078],[.22,-.23,.34,-.42]),
+ // Wayward: bring the grip to eye level and punch out of a close holster.
+ motion([.146,-.067,-.763,.282,.375,-.79],[.329,-.273,-.739,.348,.055,-.34],[.018,-.026,-.091],[.31,.08,-.09,.31]),
+ // Hymnal: keep the long optic away from the face while working the strip.
+ motion([.222,-.207,-.963,.355,.282,-.357],[.329,-.369,-.84,-.143,.483,-.192],[.045,.036,.119],[.16,-.38,.25,-.28]),
+ // Thorn: tilt the limbs outboard to clear the cord.
+ motion([.157,-.225,-.96,.14,.293,.384],[.263,-.354,-.85,-.07,.336,.423],[-.027,.022,-.127],[-.084,.396,.32,.41]),
+ // Switchback: cross the body on the way in and slap the side feed home.
+ motion([.243,-.173,-.789,.288,.463,-.714],[.196,-.323,-.737,-.193,.687,-.485],[-.023,.017,-.085],[.12,-.46,.52,-.52]),
+ // Molar: tip the gate toward the support hand.
+ motion([.199,-.234,-.954,.183,.483,.532],[.285,-.362,-.816,-.184,.534,.211],[.036,.041,.14],[.208,.31,.37,.18]),
+ // Triptych: turn out the triangular breech, then snap the hinge shut.
+ motion([.103,-.205,-.928,.235,.272,-.295],[.188,-.321,-.795,-.179,.708,-.204],[-.039,.032,-.115],[.11,-.4,.496,-.29]),
+ // Vigil: roll the magwell left into a clean, straight insert.
+ motion([.189,-.096,-.897,.266,.458,-.892],[.274,-.334,-.805,-.098,.63,-.138],[.019,.016,.049],[.198,-.19,.21,-.18]),
+ // Dynamo: expose the cells and rotate the latch.
+ motion([.205,-.21,-.873,.117,.415,.774],[.33,-.358,-.825,-.139,.513,.224],[.038,.027,.146],[.248,.329,.32,.397]),
+ // Last Rites: open the barrels almost flat in the supporting palm.
+ motion([.073,-.205,-.933,.232,.156,.167],[.287,-.384,-.811,-.11,.722,-.258],[.027,.046,-.135],[.18,-.54,.534,-.358])
+];
+// Smooth attack followed by a separate recovery, with no state to reset.
+function motionPulse(t,a,b,c){return span(t,a,b)*(1-span(t,b,c))}
 const runes=[['Ember','Ignites targets for extra damage over time.'],['Frost','Slows movement and attacks for 2 seconds.'],['Siphon','Recover 4 health per kill.']];
 const dark=0x241827,coal=0x130f1c,steel=0x564659,gold=0xf4a143,light=0xffdf84,brass=0xb26638,wood=0x6d2930,glove=0x432638,silk=0xb71831;
-let models=[],hands={},bulletModel,bowCord,armMesh;
+let models=[],hands={},shellModel,bowCord,armMesh;
 function star(mesh,x,y,z,s,v=light){
  let a=[x,y+s,z],b=[x+s*.58,y,z],c=[x,y-s,z],d=[x-s*.58,y,z];
  mesh.quad(a,b,c,d,v,1);mesh.quad([x,y+s*.46,z+.001],[x+s*1.03,y,z+.001],[x,y-s*.46,z+.001],[x-s*1.03,y,z+.001],v,1)
 }
 function makeGuns(){
- bulletModel=new Mesh().tube([0,0,-.092],[0,0,0],.026,gold,12,.026,2).tube([0,0,-.011],[0,0,.005],.029,light,12,.029,1).tube([0,0,.005],[0,0,.008],.019,gold,12,.019,1).tube([0,0,.008],[0,0,.01],.01,brass,8).bake();
+
+ shellModel=new Mesh().tube([0,0,-.182],[0,0,-.022],.04,0xc9382b,12).tube([0,0,-.025],[0,0,0],.041,gold,12,.041,2)
+  .tube([0,0,-.01],[0,0,.004],.046,light,12,.046,1).tube([0,0,.004],[0,0,.009],.016,brass,8).bake();
  bowCord=new Mesh().tube([0,0,-.5],[0,0,.5],1,coal,5).bake();
  for(let d of [-1,1]){
  let h=new Mesh().round(0,0,0,.08,.088,.11,glove,0,9);
@@ -101,7 +131,7 @@ function buildGun(g){
  let tube=(obj,x,y,z,to,r,v,r2=r,n=12,e=0)=>obj.tube([x,y,z],[x,y,to],r,v,n,r2,e);
  let plate=(obj,z,w,h,d,v,y=0)=>obj.bevel(0,y,z,w,h,d,v,.022,v===gold?2:0);
  let peg=(m,x,y,z,r,v)=>m.tube([x,y,z],[x+Math.sign(x)*.008,y,z],r,v,10,r,2);
- let mount=shot?body:front;
+ 
  // Wraparound grips and forged stocks
  body.bevel(0,-.065,0,.132,.09,.31,dark);
  body.box(0,-.177,.035,.098,.242,.117,wood,0,-.22);
@@ -265,61 +295,145 @@ function buildGun(g){
    body.box(x,sight-.028,b+.021,.011,.009,.004,gold,1)
   }
  }
- return {sight,body:body.bake(),front:front.bake(),mag:mag.bake(),mech:mech.bake(),extra:extra.bake(),origin,aux,feed,length,grip,handTarget,shot}
+ return {rest:M(...aux),rounds:cartridgeStrip(i,feed),sight,body:body.bake(),front:front.bake(),mag:mag.bake(),mech:mech.bake(),extra:extra.bake(),origin,aux,feed,length,grip,handTarget,shot}
 }
-function gunPose(i,m,ammo,cycle=0,reload=0,held=false,old=ammo){
- let a=models[i],g=guns[i],r=reload,engage=span(r,0,.23)*(1-span(r,.73,1)),swap=span(r,.21,.44)*(1-span(r,.51,.745)),snap=span(r,.69,.82)*(1-span(r,.82,.94)),out=sin(PI*cycle),j=swap;
- let n=r>.51?ammo:old,left=a.grip.slice(),right=[.062,-.15,.052],mag=M(...a.origin),mech=M(...a.aux),front=I;
- let shift=[0,0,0],rx=0,ry=0,rz=0,advance=n<g.cap?1-span(cycle,.09,.76):0;
+// Loaded cartridges in each rigid magazine share one vertex buffer.
+// Ordering the sockets by feed direction makes every ammo state a prefix.
+// No buffer rewrite or per-round draw call is necessary during fire.
+function cartridgeStrip(i,feed){
+ if(!feed.length||i===6||i===9)return null;
+ const row=new Mesh(),reverse=i===3||i===4;
+ for(let k=0;k<feed.length;k++){
+  const [x,y,z,s]=feed[reverse?feed.length-k-1:k];
+  row.tube([x,y,z-.069*s],[x,y,z],.026*s,gold,9,.026*s,2)
+     .tube([x,y,z-.009*s],[x,y,z+.005*s],.029*s,light,10,.029*s,1)
+     .tube([x,y,z+.005*s],[x,y,z+.009*s],.011*s,brass,7)
+ }
+ row.bake();
+ const step=row.len/feed.length;
+ return feed.map((_,k)=>({buf:row.buf,len:(k+1)*step,draw:row.draw}))
+}
+const triggerGrip=[.062,-.15,.052],leftElbow=[-.48,-.49,-.093],rightElbow=[.515,-.49,-.093];
+function drawGrip(side,m,pos,pitch,roll){
+ const hand=compose(m,...pos,pitch,side<0?.09:-.04,roll);
+ hands[side].draw(hand);
+ armMesh.draw(axis(at(hand,0,-.034,.043),side<0?leftElbow:rightElbow,1))
+}
+// Moving rounds are separate from the hinged barrel assembly. On a
+// partial reload the unspent shells stay seated throughout the break.
+function loadShells(a,m,old,fill,r){
+ const shells=fill-old;
+ for(let k=0;k<fill;k++){
+  const [x,y,z]=a.feed[k];
+  if(k<old){shellModel.draw(compose(m,x,y,z));continue}
+  const order=k-old,t=r-order*.041;
+  if(r<.159)continue;
+  const away=1-span(t,.316,.517),fan=motionPulse(t,.303,.387,.497);
+  const side=(order-(shells-1)*.5)*.024,pickup=1-span(r,.159,.323);
+  // Bring each rim to the breech, then push straight down its channel.
+  shellModel.draw(compose(m,x+away*(.46+side)-fan*.022+pickup*.64,y+away*.026-fan*.034-pickup*.606,z+away*.244+fan*.08-pickup*.31,.18*away,-.37*away,side*away))
+ }
+}
+function gunPose(i,m,ammo,cycle=1,r=0,held=false,old=ammo,fill=ammo){
+ const a=models[i],g=guns[i],empty=!old,shot=a.shot;
+ // Lift the catch, withdraw, insert, work the action and return to grip.
+ // Empty weapons get the full rack. Tactical reloads get a short check.
+ const hold=r?span(r,.024,.178)*(1-span(r,.684,.901)):0;
+ const release=r?span(r,.18,.337):0,insert=r?span(r,.361,.541):0;
+ const out=release-insert,arc=r?motionPulse(r,.153,.327,.53):0;
+ const lock=r?motionPulse(r,.504,.542,.639):0;
+ const rack=r?motionPulse(r,.594,.738,.822)*(empty?1:.36):0;
+ const cycleOut=cycle<1?motionPulse(cycle,.012,.314,.884):0;
+ const advance=old<g.cap?1-span(cycle,.09,.76):0;
+ const n=r&&r>.35?fill:old,emptySlide=empty?1-span(r,.698,.764):0;
+ const root=a.origin;
+ let left=a.grip,right=triggerGrip,lp=.08,lr=-.53,rp=-.31,rr=.12;
+ let x=root[0],y=root[1],z=root[2],pitch=0,yaw=0,roll=0;
+ let mech=a.rest,front=I;
  if(i===0){
- shift=[-.16*j,-.48*j,.22*j];rz=T*(g.cap-n-advance)/g.cap+T*span(r,.38,.77);rx=j*.45;
- mech=compose(mech,0,0,out*.099+snap*.095)
- }else if(i===1){shift=[0,-.363*j,.115*j];mech=compose(mech,0,0,.13*(out+snap))}
- else if([2,3,4].includes(i)){
- let l=i===4?.565:i===2?.432:.504;
- let feed=(i===2?-1:1)*((n+advance)/g.cap-.5)*l*.99;
- shift=[feed*(1-j)-.64*j,-j*.61,j*.138];rz=j*.27;
- mech=compose(mech,0,0,.178*(out+snap));
- if(i===3){
- let draw=-.018-.34*out-.28*engage;
- for(let d of [-1,1])bowCord.draw(mul(m,axis([d*.568,.068,-.378],[0,.11,draw],.006)));
- if(n>0&&cycle<.12&&!engage)a.extra.draw(compose(m,0,.115,draw))
- }
+  // Vesper unlocks counterclockwise, then indexes the new drum.
+  x-=.252*out;y-=1.056*out;z+=.024*arc;
+  pitch=.29*out;yaw=.22*arc;
+  roll=T*(g.cap-n-advance)/g.cap-.61*arc+.19*lock;
+  mech=compose(a.rest,0,0,.099*max(cycleOut,rack))
+ }else if(i===1){
+  // Retain a partial mag, let an empty one fall, then thumb the slide.
+  x-=.146*arc;y-=.533*out;z+=.036*arc;
+  pitch=-.31*arc;roll=.3*out;
+  const slide=max(emptySlide*span(cycle,0,.215),cycleOut);
+  mech=compose(a.rest,0,0,.13*slide)
+ }else if(i===2||i===3||i===4){
+  const l=i===4?.565:i===2?.432:.504;
+  const feed=(i===2?-1:1)*((n+advance)/g.cap-.5)*l*.99;
+  // Each strip has a different ejection side and insertion angle.
+  if(i===2){x+=feed*(1-out)-out*1.54;y-=.77*arc;z+=.047*arc;roll=.55*arc}
+  if(i===3){x+=feed*(1-out)-out*.829;y-=.413*out;z+=.053*arc;roll=-.27*arc}
+  if(i===4){x+=feed*(1-out)-out*1.135;y-=1.145*arc;z+=.047*arc;roll=.367*arc}
+  const travel=i===2?motionPulse(cycle,.028,.43,.858):cycleOut;
+  mech=compose(a.rest,0,0,.166*max(rack,travel),0,0,i===2?-.71*max(rack,travel):0);
+  if(i===3){
+   // The string springs forward before the carriage pulls back. It
+   // stays at rest on empty until the new bolts have been seated.
+   const loose=max(motionPulse(cycle,0,.102,.725),empty?1-span(r,.51,.744):hold*.18);
+   const draw=-.018-.34*loose+.012*rack;
+   const center=[0,.11,draw];
+   bowCord.draw(mul(m,axis([-.568,.068,-.378],center,.006)));
+   bowCord.draw(mul(m,axis([.568,.068,-.378],center,.006)));
+   if(n&&cycle>.438&&(!empty||r>.511))a.extra.draw(compose(m,0,.115-.033*loose,draw))
+  }
  }else if(i===5){
- shift=[-.259*j,.245*j,.13*j];rz=j*1.32;mech=mul(mech,M(0,0,0,.78*out+engage*1.1));
- }else if(a.shot){
- front=compose(mag,0,.122*engage,-.021*engage,-.83*engage);mag=compose(front,r>.51?.175*j:0,0,(r>.51?.326:0)*j);
- mech=compose(mech,0,-.126*engage,.081*engage,-.83*engage);
- left=at(front,-.077,-.077,-.32);
- right=mix(right,at(mag,.133,i===6?.094:.072,.162),span(r,.19,.4)*(1-span(r,.73,.93)))
+  // Molar pivots its lever before the top tray clears the gate.
+  const gate=motionPulse(r,.063,.206,.362)+motionPulse(r,.501,.672,.757);
+  x-=.546*out;y+=.204*gate-.523*out;z+=.071*arc;roll=1.32*arc;
+  mech=compose(a.rest,0,0,0,max(.83*cycleOut,1.025*hold+.12*rack));
+ }else if(shot){
+  const hinge=span(r,.074,.239)*(1-span(r,.618,.75));
+  const angle=(i===6?-.837:-.955)*hinge;
+  front=M(x,y+.122*hinge,z-.021*hinge,angle);
+  mech=compose(a.rest,0,-.126*hinge,.081*hinge,angle);
+  left=at(front,-.072,-.068,-.317);
+  lp+=angle;lr+=.115*hinge;
+  if(r){
+   const pass=span(r,.092,.228)*(1-span(r,.605,.804));
+   const over=1-span(r,.327,.566),pickup=1-span(r,.159,.323);
+   const reach=at(front,.065+.438*over+pickup*.64,.11-pickup*.606,.159+.239*over-pickup*.31);
+   right=mix(triggerGrip,reach,pass);rp+=angle*pass;rr+=.721*pass
+  }
  }else if(i===7){
- shift=[-.099*j,-.423*j,.21*j];rx=-j*.4;mech=compose(mech,0,0,0,0,0,-out*1.52-snap)
+  // Rock the curved magazine forward and press it into the well.
+  x-=.223*out;y-=.594*out;z+=.053*arc;pitch=-.501*arc;
+  mech=compose(a.rest,0,0,0,0,0,-1.52*max(cycleOut,rack))
  }else if(i===8){
- shift=[-.205*j,.198*j,.053*j];rz=j*PI;
- mech=compose(mech,0,0,0,0,0,-1.81*engage-.28*out)
+  // Dynamo unseals, rotates the cell pair and reseats the same carrier.
+  x-=.257*out;y+=.068*arc;z+=.223*out;
+  roll=PI*span(r,.225,.514)+.11*lock;
+  mech=compose(a.rest,0,0,0,0,0,-1.81*hold-.28*cycleOut)
  }
- if(!a.shot){
- mag=compose(mag,...shift,rx,ry,rz);
- let pos=add(a.handTarget,shift);if(i===2||i===3||i===4)pos=at(mag,-.102,-.063,.029);
- left=mix(left,pos,span(r,.03,.215)*(1-span(r,.692,.924)));
- if(snap)left=mix(left,add(a.aux,[-.07,.04,.112]),snap*.94)
- }
- a.body.draw(m);a.front.draw(mul(m,front));a.mech.draw(mul(m,mech));let subm=mul(m,mag);a.mag.draw(subm);
- if(i===5)for(let k=0;k<n;k++)a.extra.draw(compose(subm,0,0,k*.059-.118));
- if(i===8)for(let k=0;k<Math.ceil(n/6);k++)a.extra.draw(compose(subm,0,0,.068-k*.041));
- for(let k=0;k<a.feed.length;k++){
- if((i===3||i===4?a.feed.length-1-k:k)>=n)continue;
- let [x,y,z,s]=a.feed[k];bulletModel.draw(compose(subm,x,y,z,0,0,0,s))
+ const barrel=shot?mul(m,front):m;
+ a.body.draw(m);a.front.draw(barrel);a.mech.draw(mul(m,mech));
+ if(shot)loadShells(a,barrel,old,fill,r);
+ else{
+  const mag=M(x,y,z,pitch,yaw,roll),mx=mul(m,mag);
+  a.mag.draw(mx);
+  if(n&&a.rounds)a.rounds[n-1].draw(mx);
+  if(i===5)for(let k=0;k<n;k++)a.extra.draw(compose(mx,0,0,k*.059-.118));
+  if(i===8)for(let k=0;k<Math.ceil(n/6);k++)a.extra.draw(compose(mx,0,0,.068-k*.041));
+  if(held&&r){
+   const p=i===2||i===3||i===4?at(mag,-.129,-.048,.026):add(a.handTarget,[x-root[0],y-root[1],z-root[2]]);
+   const catchMag=i===1&&empty?span(r,.212,.364):1;
+   left=mix(left,p,hold*catchMag);
+   lp+=hold*(pitch+.093);lr+=hold*(.226+roll*(i===0?0:i===8?.24:.549));
+   // The support hand lets go of the magazine before reaching the bolt.
+   if(rack&&i!==5&&i!==8){
+    const latch=i===1?[-.087,.059,.064]:at(mech,-.067,.033,.059);
+    left=mix(left,latch,rack);lp+=.23*rack;lr-=.3*rack
+   }
+  }
  }
  if(held){
- for(let d of [-1,1]){
- let pos=d<0?left:right;
- let p=at(m,...pos),end=[d<0?-.48:.515,-.49,-.093];
- let hand=compose(m,...pos,d<0?.08:-.31,d<0?.09:-.04,d<0?-.53:.12);
- hands[d].draw(hand);
- let wrist=at(hand,0,-.034,.043);
- armMesh.draw(axis(wrist,end,1,1))
- }}
+  drawGrip(-1,m,left,lp,lr);
+  drawGrip(1,m,right,rp,rr)
+ }
  return at(m,0,.012,-a.length)
 }
 function makePreview(i,angle=0,high=false,canvas=null){
@@ -331,3 +445,5 @@ function makePreview(i,angle=0,high=false,canvas=null){
  let cn=canvas||document.createElement('canvas');if(!canvas){cn.width=w;cn.height=h}
  let cx=cn.getContext('2d');cx.globalCompositeOperation='copy';cx.drawImage(world,0,0);return high?cn:cn.toDataURL()
 }
+
+

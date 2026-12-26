@@ -1,26 +1,68 @@
 const goldUI='#ffcb7b',cream='#fff0cf',verm='#ff4b42',uiInk='#190e20';
 let fr=60,avg=16.67,elapsed=0,frameCount=0,lastStamp=0,angle=0;
 function paintGun(){
- let a=action(),g=gun(),cyc=clamp(a.age/min(.51,60/g.rpm)),r=reload?.t||0;
- let pull=span(r,0,.25)*(1-span(r,.73,1)),swing=swapping?sin(PI*swapping.t):0,study=sin(inspect*PI/1.08),drop=max(swing,cinema*2*(1-zoom));
- let fov=1.13+clamp(1.35-ratio,0,.9)*.61;
- let steady=1-zoom;
- let bob=(opts.shake?1:.29)*moveSpeed*steady,sw=sin(stride)*.023*bob;
- let offset=shotKick*(opts.shake?1:.54)*(1-.9*zoom),compact=g.id===1||g.id===4;
- let roll=P.drift*(opts.shake?1:.54)*(1.06-.77*zoom);
- let x=lerp(compact?.257:g.id===0?.362:.318,0,zoom)+sw+(swayX+sin(time*1.92)*.004)*steady-(g.pellets>1?.18:.145)*pull-.152*study;
- let y=lerp(g.id===0?-.333:-.284,-models[g.id].sight,zoom)+cos(stride*2)*.015*bob+(swayY+sin(time*2.32)*.004)*steady+offset*.14+.095*pull-.48*drop+.092*study;
- let z=-.696+(compact?-.018:0)+.071*zoom+offset*.68-.211*pull-.345*study;
- let ax=.087*steady+offset*1.11+(g.pellets>1?.193:.261)*pull-.36*drop+.114*study;
- let ay=.221*steady-roll*.4+sw+(g.pellets>1?.066:.23)*pull+.754*study;
- let az=-.054*steady-roll+sw*1.54+(opts.shake?shake*steady*.13*sin(time*107):0)+(g.id===8?.765:g.pellets>1?-.17:-.53)*pull-.344*drop+.47*study+sin(cyc*PI)*.026*steady;
- if(g.id===3)az+=.07*(1-zoom); if(ratio<.94){x*=.62;ay*=.63;z-=.085}
- gl.clear(gl.DEPTH_BUFFER_BIT);gunVP=proj(fov,ratio,.013);pass(gunVP,[0,0,0],1,flash/.094);
- // Lock Wayward's slide after its last round. Hand off to the reload's
- // existing rack animation without moving the slide twice.
- let old=reload?.old??a.ammo,mechanism=cyc;
- if(g.id===1&&!old&&r<.82)mechanism=min(cyc,.5+Math.asin(span(r,.69,.82))/PI);
- let mat=M(x,y,z,ax,ay,az),w=gunPose(g.id,mat,a.ammo,mechanism,r,true,old);muzzle=project(gunVP,w)
+ const a=action(),g=gun(),i=g.id,h=weaponMotion[i],sw=swapping?.t||0,stow=!!swapping&&sw<.49;
+ // A canceled reload stows directly from the current hand placement.
+ const service=stow?swapping.previous:reload,r=service?.t||0,old=service?.old??a.ammo;
+ const fill=r&&r<=.51?min(g.cap,old+(practice?g.cap:a.stock)):a.ammo;
+ const cycle=clamp(a.age/min(.51,60/(g.rpm*rateMult))),compact=i===1||i===4;
+ const drop=stow?span(sw,.032,.485):sw?1-span(sw,.492,.897):0;
+ if(drop>.999){muzzle=null;return}
+ const steady=1-zoom,arc=4*steady*zoom,soft=opts.shake?1:.32;
+ const study=sin((stow?swapping.inspection||0:inspect)*PI/1.08);
+ const work=r?span(r,0,old?.194:.223)*(1-span(r,old?.717:.776,1)):0;
+ const carry=P.sprint*steady*(1-work)*(1-study),mount=h.aim;
+ // The sights follow a curved shoulder path. All offsets reach zero at
+ // full ADS, with the established optic height locked to the center.
+ let x=(compact?.257:i===0?.362:.318)*steady+arc*mount[0];
+ let y=lerp(i===0?-.333:-.284,-models[i].sight,zoom)-arc*mount[1];
+ let z=-.696+(compact?-.018:0)+.071*zoom-abs(mount[1])*arc;
+ let ax=.087*steady-.028*arc,ay=.221*steady+mount[0]*arc,az=(-.054+(i===3?.07:0))*steady+mount[2]*arc;
+ if(carry){
+  const p=h.run;
+  x=lerp(x,p[0],carry);y=lerp(y,p[1],carry);z=lerp(z,p[2],carry);
+  ax=lerp(ax,p[3],carry);ay=lerp(ay,p[4],carry);az=lerp(az,p[5],carry)
+ }
+ if(r){
+  const pose=h.load;
+  x=lerp(x,pose[0],work);y=lerp(y,pose[1],work);z=lerp(z,pose[2],work);
+  ax=lerp(ax,pose[3],work);ay=lerp(ay,pose[4],work);az=lerp(az,pose[5],work);
+  // Pull free, seat, close, and relax. The small secondary impulses
+  // match the latch, insertion, and closing sounds at .24, .51 and .746.
+  const tug=motionPulse(r,.159,.251,.421),seat=motionPulse(r,.462,.53,.642);
+  const close=motionPulse(r,.665,.751,.866),settle=motionPulse(r,.759,.882,.976);
+  const force=old?.65:1,hinge=g.pellets>1;
+  x+=.029*tug-.019*seat+mount[0]*close;
+  y+=.012*tug+.024*seat-(hinge?.056:.021)*close*force+.013*settle;
+  z+=.03*tug-.027*seat+.039*close*force;
+  ax+=(hinge?.122:.049)*tug-.032*seat-(hinge?.16:.055)*close*force+.032*settle;
+  ay+=.036*(tug-seat)-.03*close;
+  az+=pose[5]*(.112*tug-.17*seat+.092*close)
+ }
+ const phase=stride+mount[2],side=sin(phase),beat=cos(phase*2),land=P.land*steady;
+ const bob=soft*moveSpeed*steady*(1-.71*work)*(1-drop),sway=steady*(1-work);
+ const offset=shotKick*(opts.shake?1:.54)*(1-.9*zoom),roll=P.drift*(opts.shake?1:.54)*(1.06-.77*zoom);
+ x+=side*(.019+.022*carry)*bob+(swayX+sin(time*1.92)*.004)*sway-.152*study;
+ y+=(beat*(.013+.013*carry)-.008*abs(side)*carry)*bob+(swayY+sin(time*2.32)*.004)*sway+offset*.14-.046*land*soft+.092*study;
+ z+=offset*.68-.345*study+(.012*beat*bob-.022*land)*soft;
+ ax+=offset*1.11+.114*study+.042*land*soft+.037*carry*bob*sin(phase*2);
+ ay+=-roll*.4+side*bob*(.021+.016*carry)+.754*study;
+ az+=-roll+(side*.031+.055*carry*cos(phase))*bob+shake*steady*.13*sin(time*107)*soft+.47*study+sin(cycle*PI)*.026*steady;
+ if(sw||cinema>0){
+  const d=sw?drop:clamp(cinema*2)*steady,path=h.swap,arc=d*(1-d)*4;
+  // Stow down and away. The incoming barrel leads the grip on the
+  // reverse stroke and settles before the trigger becomes available.
+  x+=path[0]*d+(stow?.063:-.053)*arc;
+  y=lerp(y,-.913,d);z-=d*.051;
+  ax=lerp(ax,-.364,d)+(stow?-.068:.072)*arc;
+  ay+=path[2]*arc*.68;
+  az+=path[3]*d+(stow?-1:1)*path[1]*arc*.6;
+  if(!stow&&sw){const catchUp=motionPulse(sw,.826,.926,1);y+=.014*catchUp;ax+=.027*catchUp}
+ }
+ if(ratio<.94){x*=.62;ay*=.63;z-=.085}
+ gl.clear(gl.DEPTH_BUFFER_BIT);gunVP=proj(1.13+clamp(1.35-ratio,0,.9)*.61,ratio,.013);pass(gunVP,[0,0,0],1,flash/.094);
+ const mat=M(x,y,z,ax,ay,az);
+ muzzle=project(gunVP,gunPose(i,mat,a.ammo,cycle,r,true,old,fill))
 }
 // Sphere/clip-plane tests before building transforms. The scale of each
 // side plane depends on the live scope zoom, FOV and screen aspect.
@@ -59,9 +101,125 @@ function drawDebris(){
  }}}
  if(index){chunkMesh.len=index/10;gl.bindBuffer(gl.ARRAY_BUFFER,chunkMesh.buf);gl.bufferData(gl.ARRAY_BUFFER,b.subarray(0,index),gl.DYNAMIC_DRAW);chunkMesh.draw()}
 }
+// The warning rings are real depth-tested geometry, so they stay on
+// the courtyard floor and disappear behind cover. Share the geometry
+// across every active cast and every wave of the siege.
+let siegeRing,sealMesh,gemMeshes;
+function makeSiegeFX(){
+ if(siegeRing)return;
+ siegeRing=new Mesh();sealMesh=new Mesh();
+ for(let k=0;k<48;k++){
+  let p=(d,r)=>[cos(d*T/48)*r,0,sin(d*T/48)*r];
+  siegeRing.quad(p(k,1),p(k,.951),p(k+1,.951),p(k+1,1),0xff6633,1);
+  if(k%3===0){
+   sealMesh.quad(p(k,.92),p(k,.87),p(k+2,.87),p(k+2,.92),0xffdf82,1);
+   sealMesh.tri(p(k+.5,.94),p(k+1,.77),p(k+1.5,.94),0xffdd99,1)
+  }
+ }
+ siegeRing.bake();sealMesh.bake();
+ gemMeshes=boons.map(b=>{
+  const m=new Mesh(),c=b[3];
+  for(let k=0;k<6;k++){
+   const v=t=>[.233*cos(t*T/6),.014,.233*sin(t*T/6)],a=v(k),z=v(k+1);
+   m.tri(a,[0,.418,0],z,k%2?c:light,k%2?1:0);
+   m.tri(a,z,[0,-.351,0],c,k%2);
+   m.tube(a,z,.021,gold,5,.021,2)
+  }
+  m.cyl(0,.521,0,.058,.187,light,4,.002,1);return m.bake()
+ })
+}
+function drawSiegeFX(){
+ makeSiegeFX();
+ for(let a of siege.hazards){
+  const c=col(a.color);
+  siegeRing.draw(M(a.x,.064,a.z,0,0,0,a.r),c);
+  if(!a.ring)sealMesh.draw(M(a.x,.069,a.z,0,time,0,a.r*(.2+.86*(1-a.t/a.max))),c)
+ }
+ for(let e of enemies){
+  if(!e.wind||e.dead)continue;
+  const q=1-e.wind/e.castTime;
+  if(e.kind===7){
+   const r=e.elite?3.9:2.72;
+   siegeRing.draw(M(e.x,.064,e.z,0,0,0,r));sealMesh.draw(M(e.x,.075,e.z,0,-time,0,r*q))
+  }
+  if(e.kind===4){
+   const l=e.elite?10.58:8.28;
+   for(let d of [-.5,.5]){
+    let x=e.x+d*cos(e.heading),z=e.z-d*sin(e.heading);
+    boltMesh.draw(axis([x,.083,z],[x+l*sin(e.heading),.083,z+l*cos(e.heading)],.018+.016*q),col(0xff5726))
+   }
+  }
+  if(e.kind===8){
+   const p=point(e,1.37),v=norm([e.lockX-e.x,e.lockH+1.19-p[1],e.lockZ-e.z]);
+   let d=raySolid(p,v,34).t;
+   boltMesh.draw(axis(p,add(p,times(v,d)),.011+q*.012),col(0xff3662))
+  }
+ }
+}
+function siegeOverlay(E){
+ let closest=11,drop=null;
+ for(let a of power){
+  if(a.boon==null)continue;
+  const d=distance(P,a);
+  if(d<closest&&los(E,[a.x,.74,a.z])){drop=a;closest=d}
+ }
+ if(drop){
+  const p=project(viewProj,[drop.x,1.32,drop.z]),b=boons[drop.boon];
+  if(p&&p[2]>1&&p[0]>41&&p[0]<W-41&&p[1]<H*.82){
+   ctx.save();ctx.shadowBlur=4;ctx.shadowColor='#080a10';
+   label(b[0].toUpperCase(),p[0],p[1],clamp(H*.017,12,18),b[2]);ctx.restore()
+  }
+ }
+}
+// Buff time always refers to simulation seconds. Pausing freezes it.
+function siegeHud(sc,m,pad,bottom){
+ const narrow=W<610,mid=W*.5,champ=siege.boss,active=champ&&!champ.dead;
+ label('WAVE  '+wave+' / '+SIEGE_MAX,m,pad,21*sc,cream,'left','serif');
+ label((enemies.length+queue.length)+' LEFT',m,pad+23*sc,14*sc,goldUI,'left');
+ label(score.toLocaleString('en-US'),W-m,pad,25*sc,cream,'right','serif');
+ label('SCORE',W-m,pad+23*sc,13*sc,goldUI,'right');
+ if(active){
+  const bar=min(315*sc,W*(narrow?.378:.36)),y=pad+9*sc;
+  const name=champ.name.toUpperCase(),c=champ.phase2?'#ff6531':champ.elite?goldUI:'#ff4843';
+  label(name,mid,pad-4*sc,min(16*sc,bar/(name.length*.71)),cream,'center','serif');
+  ctx.fillStyle='#180d20';ctx.fillRect(mid-bar/2-2,y-2,bar+4,12*sc);
+  ctx.fillStyle=c;ctx.fillRect(mid-bar/2,y,bar*clamp(champ.hp/champ.max),7*sc);
+  ctx.fillStyle='#140b17';ctx.fillRect(mid-1,y,2,7*sc);
+  if(champ.phase2)label('ENRAGED',mid,y+20*sc,max(10,12*sc),goldUI)
+ }else if(!touchMode&&!narrow)label('ESC   /   PAUSE',mid,pad,12*sc,'#ffe3c4');
+ let y=pad+50*sc;
+ for(let i=0;i<boons.length;i++){
+  const t=siege.buffs[i];if(t<=0)continue;
+  const b=boons[i],w=105*sc;
+  ctx.fillStyle='#100b18b8';ctx.fillRect(m,y-10*sc,w,22*sc);
+  label(b[0].toUpperCase(),m+4*sc,y,max(10,12*sc),b[2],'left');
+  label(Math.ceil(t)+'s',m+w-4*sc,y,max(10,12*sc),cream,'right');
+  ctx.fillStyle=b[2];ctx.fillRect(m,y+10*sc,w*clamp(t/(b[4]+2*siege.ranks[10])),2*sc);y+=26*sc
+ }
+ if(siege.ward>0||siege.revive){
+  label((siege.ward?'+'+siege.ward+' SHIELD  ':'')+(siege.revive?'✦':''),
+   m,bottom-65*sc,max(11,13*sc),'#8fe7ff','left')
+ }
+ let alert=siege.ice>0?'CHILLED':'';
+ for(let zone of siege.hazards){
+  const d=distance(P,zone);
+  if(!zone.ring&&d<zone.r){alert='MOVE';break}
+  if(zone.ring&&d>=zone.r-.2&&d-zone.r<6&&!zone.hit&&P.h<.38)alert='JUMP'
+ }
+ if(!alert)for(let e of enemies){
+  if(e.wind>0&&e.kind===7&&squareD(P,e)<(e.elite?16:8)){alert='DASH';break}
+  if(e.wind>0&&(e.kind===4||e.kind===8)&&hypot(e.lockX-P.x,e.lockZ-P.z)<.84){alert='SIDESTEP';break}
+ }
+ if(alert){
+  const x=mid,y=H*.5-74*sc;
+  ctx.fillStyle='#380f1ae6';ctx.fillRect(x-56*sc,y-13*sc,112*sc,26*sc);
+  label(alert,x,y,15*sc,alert==='CHILLED'?'#9be6ff':'#ffce8e')
+ }
+}
+
 function drawGame(){
  const E=eye(),yaw=viewYaw(),pitch=viewPitch();
- const fov=Number(opts.fov)*PI/180*lerp(1,gun().handle.fov,zoom)+P.dash*.58;
+ const fov=Number(opts.fov)*PI/180*lerp(1,gun().handle.fov,zoom)+P.dash*.58+(opts.shake?.031:0)*P.sprint*(1-zoom);
  const lens=1/Math.tan(fov*.5);
  clipSide=sqrt(1+lens*lens/(ratio*ratio));clipTop=sqrt(1+lens*lens);fxScale=lens*H*.5*renderScale;
  leanFX=opts.quality==='Performance'||opts.quality==='Auto'&&fr<47;
@@ -72,7 +230,13 @@ function drawGame(){
  if(royale){if(opts.water)renderWater(vp,E,time);drawField(vp)}
  else for(let d of [-1,1])bellMesh.draw(M(0,10.99,d*17.82,0,0,sin(time*3)*(.053+bannerTime*.179)));
  for(let b of crates)if(b.hp>0&&(!royale||fieldVisible(vp,b)))(b.type==='box'?crateMesh:kegMesh).draw(M(b.x,0,b.z));
- for(let a of power){if(royale&&!fieldVisible(vp,a))continue;let m=M(a.x,.53+.105*sin(time*2.4+a.z),a.z,0,time*1.72);
+ if(siege)drawSiegeFX();
+ for(let a of power){if(royale&&!fieldVisible(vp,a)||siege&&!effectVisible([a.x,.6,a.z],.86))continue;
+ if(siege&&a.boon!=null){
+  gemMeshes[a.boon].draw(M(a.x,.67+.096*sin(time*3+a.x),a.z,0,time*1.85));
+  sealMesh.draw(M(a.x,.057,a.z,0,-time,0,.6),col(boons[a.boon][3]));continue
+ }
+ let m=M(a.x,.53+.105*sin(time*2.4+a.z),a.z,0,time*1.72);
  shadowMesh.draw(M(a.x,.031,a.z,0,0,0,.53));(a.type>=2?supplyMeshes[a.type]:a.type?heartMesh:lootMesh).draw(m)}
  for(let e of enemies){
  if(e.dead)continue;
@@ -83,14 +247,10 @@ function drawGame(){
  if(l[2]<26)shadowMesh.draw(M(e.x,.037,e.z,0,0,0,s*.73));
  drawInfected(e,time,l[2],t);continue
  }
- let turning=atan2(P.x-e.x,P.z-e.z),animation=time*5+e.phase;
- let m=M(e.x,e.y,e.z,-e.hit*2.2,turning,.075*sin(animation*.48),s);
- let b=mobs[e.kind],tint=e.flash>.01?[1,.88,.66]:e.wind>0?[.82,.23,.085]:e.slow>0?[.19,.51,.79]:e.burn>0?[.42,.112,0]:noTint;
- shadowMesh.draw(M(e.x,.033,e.z,0,0,0,s*.87));b.body.draw(m,tint);
- for(let d of [-1,1]){
- if(e.kind===1||e.kind===3)b.wing.draw(compose(m,.34*d,1.09,0,0,.073*d,d*sin(animation*1.88)*.545,d,1,1),tint);
- b.fist.draw(compose(m,.503*d,.72+.114*sin(animation+d)+e.wind*.74,.204+(e.wind>0?.454:0),e.wind,0,d*.19),tint)
- }}
+ let turning=e.wind>0||e.charge>0?e.heading:atan2(P.x-e.x,P.z-e.z),animation=time*5+e.phase;
+ let tint=e.flash>.01?[1,.88,.66]:e.wind>0?[.82,.23,.085]:e.slow>0?[.19,.51,.79]:e.burn>0?[.42,.112,0]:noTint;
+ drawSiegeMob(e,s,tint,turning,animation)
+ }
  for(let a of shots)if(effectVisible(a.p,.22))fireMesh.draw(M(...a.p,0,0,time*5));
  for(let h of scars){
  if(!effectVisible(h.p,h.bolt?.64:.084,leanFX?1:.4))continue;
@@ -132,7 +292,7 @@ function paintWorldFX(E,fov){
  }}}
  for(let f of flashes)projectFx(f.p,f.s*(.85+.38*f.t/f.max),f.c,.74*f.t/f.max,false);
  for(let a of shots)projectFx(a.p,.88,'255,72,22',.71);
- for(let a of power)projectFx([a.x,.58,a.z],.82,a.type?'255,44,80':'27,230,218',.41);
+ for(let a of power)projectFx([a.x,.58,a.z],.82,a.boon!=null?['255,125,21','51,255,242','80,165,255','190,91,255','79,255,123'][a.boon]:a.type?'255,44,80':'27,230,218',.41);
  for(let e of enemies)if(e.wind>0&&!e.dead)projectFx(point(e,1.42),1.18*e.s,'255,98,14',.34+.28*sin(e.wind*30));
  if(flash>0&&muzzle&&gun().id!==3){
  let [x,y]=muzzle,q=flash/.094,g=gun(),r=H*q*(g.pellets>1?.153:.094)*(1-.71*zoom),blue=g.id===8;
@@ -151,12 +311,17 @@ function paintWorldFX(E,fov){
  if(!arc)glow(x+curl*.42,y-t*size*.67,size*(.19+t*.51),'201,196,186',a*.1)
  }}
  ctx.restore();
+ if(siege)siegeOverlay(E);
  for(let e of enemies){
- if(e.dead||e.appear<.22)continue;
+ if(e.dead||e.appear<.22||siege&&(e.boss||e.elite))continue;
  let p=point(e,2.29),a=project(viewProj,p);if(!a||!onScreen(a[0],a[1],95))continue;
- if(e.hp<e.max||practice||(royale?(e.kind===4||e.kind===5)&&a[2]<30:e.kind===3)){
+ if(e.hp<e.max||practice||(royale?(e.kind===4||e.kind===5)&&a[2]<30:e.kind>=4&&(a[2]<15||e.wind>0))){
  if(!los(E,point(e,1.5)))continue;
  let w=clamp(e.s*scale*1.6/a[2],32,117);ctx.fillStyle='#1b0d1d';ctx.fillRect(a[0]-w/2-2,a[1]-2,w+4,8);ctx.fillStyle=e.slow>0?'#6ae5ff':verm;ctx.fillRect(a[0]-w/2,a[1],w*e.hp/e.max,4);
+ if(siege&&e.kind>=4){
+  if(e.guard>0){ctx.fillStyle='#6bcfff';ctx.fillRect(a[0]-w/2,a[1]+5,w*e.guard/e.guardMax,2)}
+  label(e.name.toUpperCase(),a[0],a[1]-11,max(10,min(14,H*.015)),cream)
+ }
  if(royale&&e.kind>=4)label(e.name.toUpperCase(),a[0],a[1]-11,12,e.kind===5?'#81ffff':cream);
  if(practice&&e.hp===e.max)label(Math.round(distance(P,e))+' m',a[0],a[1]-11,13)
  }}
@@ -200,18 +365,8 @@ function drawHud(){
  if(royale)fieldHud(sc,m,bottom,pad);else if(practice){
  label('FIRING RANGE',m,pad,18*sc,cream,'left','serif');
  label(kills+(kills===1?'  KILL':'  KILLS'),W-m,pad,16*sc,goldUI,'right')
- }else{
- label('WAVE  '+wave+' / 5',m,pad,21*sc,cream,'left','serif');
- label(enemies.filter(e=>!e.dead).length+queue.length+' LEFT',m,pad+24*sc,14*sc,goldUI,'left');
- label(score.toLocaleString('en-US'),W-m,pad,28*sc,cream,'right','serif');
- label('SCORE',W-m,pad+23*sc,13*sc,goldUI,'right')
- }
- const boss=!royale&&!practice&&wave===5&&enemies.find(e=>e.kind===3&&!e.dead);
- if(boss){
- let bar=min(340*sc,W*.39);label('THE BELL KEEPER',cx,pad-4*sc,16*sc,cream,'center','serif');
- ctx.fillStyle='#180d20';ctx.fillRect(cx-bar/2-2,pad+9*sc,bar+4,10*sc);
- ctx.fillStyle=verm;ctx.fillRect(cx-bar/2,pad+11*sc,bar*clamp(boss.hp/boss.max),6*sc);
- }else if(!royale&&!touchMode&&W>680)label('ESC   /   PAUSE',cx,pad,12*sc,'#ffe3c4');
+ }else siegeHud(sc,m,pad,bottom);
+ if(practice&&!touchMode&&W>680)label('ESC   /   PAUSE',cx,pad,12*sc,'#ffe3c4');
  if(opts.fps)label(Math.round(fr)+' FPS',W-m,pad+(royale?68:46)*sc,14,'#c6ffca','right');
  let healthW=min(W*.32,201*sc);
  let y=bottom-36*sc;let x=m+10*sc;
@@ -229,7 +384,9 @@ function drawHud(){
  if(!royale&&!touchMode&&W>760&&(time<10||practice&&time<16)){let tip=practice?'1–0   WEAPONS      /      V   INSPECT      /      R   RELOAD':time<12?'Q   SWAP      /      R   RELOAD      /      F   DASH      /      V   INSPECT':'Q   /   '+guns[kit[1-slot].id].name.toUpperCase();label(tip,cx,bottom-2*sc,13*sc,cream)}
  if(reload||!a.ammo||a.ammo<=g.cap*.19&&!practice)label(reload?'RELOADING':!a.stock&&!practice?'EMPTY  ·  SWAP':'RELOAD',cx,cy+63*sc,14*sc,reload?cream:goldUI);
  if(popTime){ctx.globalAlpha=min(1,3*popTime);label(pop.toUpperCase(),cx,H*.255,16*sc,goldUI);ctx.globalAlpha=1}
- if(bannerTime){ctx.globalAlpha=clamp(bannerTime*2.3);label(banner.toUpperCase(),cx,H*.17,min((royale?29:40)*sc,W/19),cream,'center','serif');ctx.globalAlpha=1}
+ if(bannerTime){ctx.globalAlpha=clamp(bannerTime*2.3);label(banner.toUpperCase(),cx,H*.17,min((royale?29:40)*sc,W/19),cream,'center','serif');
+ if(siege&&siege.boss&&!siege.boss.dead&&!siege.boss.phase2&&H>510&&W>550)label(siege.tip,cx,H*.17+32*sc,15*sc,cream);
+ ctx.globalAlpha=1}
  ctx.restore();if(royale&&BR.map)drawFullMap()
 }
 const embers=Array.from({length:61},()=>[random(),random(),rnd(.027,.107),rnd(1,2.6)]);

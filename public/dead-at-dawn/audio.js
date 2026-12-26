@@ -202,7 +202,7 @@ const mixFX=(()=>{
  function killSound(e,crit){
   if(!active()||ac.currentTime<deathAt)return;deathAt=ac.currentTime+.09;
   cue('thud',.245,.85,0,.055,3);
-  if(!practice&&e.kind!==5&&distance(e,P)<7)spatial(e,'snarl',.165,crit?.75:.58,1,5,.045)
+  if(!practice&&(!royale||e.kind!==5)&&distance(e,P)<7)spatial(e,'snarl',.165,crit?.75:.58,1,5,.045)
  }
  function damage(x,z,broken){
   let {pan}=position(x,z);
@@ -281,14 +281,14 @@ const mixFX=(()=>{
  }
  function footfall(e){
   if(time<e.footAt)return;
-  const human=e.kind===5,runner=e.kind===1,d=distance(e,P);
+  const human=royale&&e.kind===5,runner=e.kind===1||!royale&&(e.kind===4||e.kind===7),d=distance(e,P);
   e.footAt=time+(runner?.29:human?.38:.54)*jitter(.093);
   let wet=royale&&inPuddle(e.x,e.z),key=(wet?'wet':'step')+(e.footNo=(1+(e.footNo||0))%(wet?2:3));
   if(d<3.6)duck();
   spatial(e,key,human?.28:.243,(human?1:runner?1.12:.91/e.s)*jitter(.078),d<6?4:2,5);
   if(!human&&d<8&&ac.currentTime>=alertAt&&time>=(e.voiceAt||0)){
    alertAt=ac.currentTime+1.36;e.voiceAt=time+3+dice()*2;
-   spatial(e,['growl','rasp','groan','hiss','groan'][e.kind],.216,(runner?1.15:.92/e.s)*jitter(.09),3,5,.028)
+   spatial(e,['growl','rasp','groan','hiss','groan','rasp','growl','hiss','rasp','hiss','groan','growl','growl'][e.kind],.216,(runner?1.15:.92/e.s)*jitter(.09),3,5,.028)
   }
  }
  return {unlock,volume,flush,sfx,clack,boom,toll,whoosh,hitSnd,crack,handle,reloadStage,step,casing,warn,rival,damage,listen,killSound}

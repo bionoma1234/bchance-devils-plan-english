@@ -123,7 +123,7 @@ if(gl){
   // Lock microstructure to local geometry. Animated hands and drums don't swim.
   vUv=vec2(dot(pos,t),dot(pos,b))*(style>.5?4.5:(em>2.5?2.6:.585));
  }`,`precision highp float;
- uniform vec3 eye,flare,ink;
+ uniform vec3 eye,flare,ink,skyTint;
  uniform float style,flash,detail,film,uTime;
  uniform sampler2D normalMap,roughnessMap,atmosphereMap;
  varying vec3 wp,vN;
@@ -209,15 +209,15 @@ if(gl){
     }
     float transmission=exp(-max(d-2.,0.)*density);
     float ray=max(0.,dot(-V,sunAxis));
-    vec3 haze=mix(vec3(.501,.267,.353),vec3(.29,.148,.312),smoothstep(8.,49.,wp.y));
+    vec3 haze=mix(vec3(.501,.267,.353),vec3(.29,.148,.312),smoothstep(8.,49.,wp.y))+skyTint*.59;
     haze+=vec3(.51,.279,.112)*pow(ray,7.);
     c=mix(haze,c,transmission);
-   }else c=mix(c,vec3(.461,.244,.341),smoothstep(3.,55.,d)*.58);
+   }else c=mix(c,vec3(.461,.244,.341)+skyTint*.59,smoothstep(3.,55.,d)*.58);
   }
   gl_FragColor=vec4(c,1.);
- }`,'vp model eye flare flash ink style normalMap roughnessMap atmosphereMap detail film uTime');
+ }`,'vp model eye flare flash ink style normalMap roughnessMap atmosphereMap detail film uTime skyTint');
  sky=program(`attribute vec3 pos;varying vec2 uv;void main(){uv=pos.xy;gl_Position=vec4(pos.xy,.999,1.);}`,`precision highp float;
- varying vec2 uv;uniform mat4 rot;uniform vec2 lens;uniform float time,film,detail;
+ varying vec2 uv;uniform mat4 rot;uniform vec2 lens;uniform float time,film,detail;uniform vec3 skyTint;
  uniform sampler2D atmosphereMap;
  void main(){
   vec3 r=normalize(mat3(rot)*vec3(uv*lens,-1.));
@@ -239,26 +239,31 @@ if(gl){
   float w=smoothstep(.03,.264,y);
   float overcast=(.39*smoothstep(.458,.548,cloud)+.417*smoothstep(.56,.64,cloud))*w;
   vec3 shade=mix(vec3(.445,.098,.205),vec3(.14,.077,.204),smoothstep(.22,.86,y));
+  c+=skyTint*(1.-.45*y);
+  shade+=skyTint*.72;
   c+=vec3(.62,.419,.171)*halo;
   c=mix(c,vec3(1.,.923,.688),disc);
   c=mix(c,shade,overcast*(1.-.503*disc));
   c+=film*vec3(1.,.49,.122)*halo*(.11+.36*overcast);
   gl_FragColor=vec4(c,1.);
- }`,'rot lens time atmosphereMap film detail');
+ }`,'rot lens time atmosphereMap film detail skyTint');
  quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
  materialMaps=makeSurfaceMaps();
  if(typeof prepareShadows==='function')prepareShadows()
 }
+// Chapter light affects only sky and distant fog. Viewmodels and the
+// other game modes keep their original exposure.
+const abbeyTints=[[0,0,0],[-.48,.16,.49],[.146,.035,-.109],[-.217,-.042,.385],[.17,.278,.104]];
 function beginSky(yaw,pitch,fov,t){
  draws=verts=0;gl.disable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(sky.p);useSurfaceMaps(sky);gl.bindBuffer(gl.ARRAY_BUFFER,quad);
  for(let i=1;i<=3;i++)gl.disableVertexAttribArray(i);
  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
- gl.uniformMatrix4fv(sky.rot,false,M(0,0,0,pitch,-yaw));let k=Math.tan(fov/2);gl.uniform2f(sky.lens,ratio*k,k);gl.uniform1f(sky.time,t);gl.drawArrays(gl.TRIANGLES,0,3)
+ gl.uniformMatrix4fv(sky.rot,false,M(0,0,0,pitch,-yaw));let k=Math.tan(fov/2);gl.uniform2f(sky.lens,ratio*k,k);gl.uniform1f(sky.time,t);gl.uniform3fv(sky.skyTint,siege?abbeyTints[floor((wave-1)/10)]:noTint);gl.drawArrays(gl.TRIANGLES,0,3)
 }
 function pass(vp,eye,style=0,flash=0,flare=eye){
  gl.useProgram(sh.p);
  if(typeof bindShadows==='function')bindShadows();
- useSurfaceMaps(sh);gl.uniform1f(sh.uTime,time);
+ useSurfaceMaps(sh);gl.uniform1f(sh.uTime,time);gl.uniform3fv(sh.skyTint,siege&&!style?abbeyTints[floor((wave-1)/10)]:noTint);
  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);for(let i=0;i<4;i++)gl.enableVertexAttribArray(i);
  gl.uniformMatrix4fv(sh.vp,false,vp);gl.uniform3fv(sh.eye,eye);gl.uniform3fv(sh.flare,flare);gl.uniform1f(sh.flash,flash);gl.uniform1f(sh.style,style)
 }

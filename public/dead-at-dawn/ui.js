@@ -57,26 +57,98 @@ function setLock(){
  try{let p=world.requestPointerLock();if(p)p.catch(unlockedLook)}catch{unlockedLook()}
 }
 function play(){
- clearInput();state='play';art.hidden=title.hidden=panel.hidden=scrim.hidden=true;panel.innerHTML='';touch.hidden=!touchMode;$('#troyal').hidden=!royale;if(royale)BR.map=false;
+ clearInput();state='play';art.hidden=title.hidden=panel.hidden=scrim.hidden=true;panel.innerHTML='';touch.hidden=!touchMode;$('#troyal').hidden=!royale;$('#jump').hidden=!siege;if(royale)BR.map=false;
  document.body.style.cursor='none';unlock();preset();setLock();lastStamp=performance.now();elapsed=frameCount=0
 }
 function launch(p){if(ready())start(p)}
+// Abbey Siege. Pick the live run or restore the last wave without
+// changing the player's normal two-weapon loadout.
+const siegeSeals=[
+ '<path d="M7 28h34L36 39H12zM8 25V10l9 8 7-13 7 13 9-8v15M14 33h20"/><circle cx="24" cy="23" r="2"/>',
+ '<path d="M24 3v42M6 14l36 20M6 34l36-20M18 8l6 6 6-6M18 40l6-6 6 6M6 21l9-2-2-9M42 27l-9 2 2 9M35 10l-2 9 9 2M13 38l2-9-9-2"/>',
+ '<path d="M8 28 28 8l10 10-20 20zM24 24l17 17M6 18l11-11M28 40l-3 4M39 6l4-3M41 13l4 1"/>',
+ '<path d="M27 4 9 26h13l-4 18 21-25H26zM6 10h10M4 16h7M34 33h10M30 39h11"/>',
+ '<circle cx="24" cy="24" r="10"/><path d="M24 2v9M24 37v9M2 24h9M37 24h9M9 9l6 6M33 33l6 6M9 39l6-6M33 15l6-6"/><circle cx="24" cy="24" r="4" fill="currentColor"/>'
+];
+function siegeBrief(){
+ const c=readSiegeSave(),w=c?.nextWave||1;
+ let track=bossKinds.map((id,i)=>{
+  const at=(i+1)*10,cls=w>at?'past':w>at-10?'current':'';
+  return '<div class="'+cls+'"><small>Wave '+at+'</small><span><svg viewBox="0 0 48 48" aria-hidden="true">'+siegeSeals[i]+'</svg></span><b>'+siegeKinds[id][0]+'</b></div>'
+ }).join('');
+ const resume=c?'<div class="saved"><small>Checkpoint &nbsp; / &nbsp; '+c.score.toLocaleString('en-US')+' pts</small><p>'+c.kit.map(g=>guns[g.id].name).join(' &nbsp; + &nbsp; ')+' &nbsp; · &nbsp; '+c.hp+' HP</p></div>':'';
+ openPanel('siegeBrief','<div class="kicker">Survival &nbsp; / &nbsp; 50 waves</div><h1>Abbey Siege</h1>'+
+  '<p class="briefCopy">Hold the courtyard until dawn. Collect glowing relics for temporary buffs and choose a blessing after each wave.</p>'+
+  '<div class="siegeTrack">'+track+'</div>'+resume+'<div class="siegeStart">'+
+  (c?'<button id="continueSiege" class="paint">'+icon('play')+'Continue wave '+w+'</button>':'')+
+  '<button id="beginSiege" class="'+(c?'':'paint')+'">'+(c?'Start over':icon('play')+'Begin siege')+'</button></div>'+
+  '<p class="saveNote">'+(c?'Starting over replaces this save after your first blessing.':'Each blessing saves your next wave on this device.')+'</p>',home,'siegeMenu');
+ if(c)$('#continueSiege').onclick=()=>{if(ready())start(false,false,0,c)};
+ $('#beginSiege').onclick=()=>launch(false)
+}
+function showBuild(back){
+ let rows=siege.ranks.map((v,i)=>v?'<li><span>'+icon(perks[i][0])+perks[i][1]+'</span><b>'+v+' / '+perks[i][3]+'</b></li>':'').join('');
+ openPanel('build','<div class="kicker">Abbey Siege &nbsp; / &nbsp; Wave '+wave+'</div><h1>Your build</h1>'+
+  '<p>'+kit.map(w=>guns[w.id].name).join(' &nbsp; + &nbsp; ')+' &nbsp; · &nbsp; '+P.hp+' / '+P.max+' HP</p>'+
+  (rows?'<ul class="buildList">'+rows+'</ul>':'<p>Choose your first blessing after wave 1.</p>')+
+  '<div class="boonGuide"><small>Temporary relics</small>'+boons.map(b=>'<div><b style="color:'+b[2]+'">◆ &nbsp;'+b[0]+'</b>'+b[1]+'</div>').join('')+'</div>'+
+  '<button id="backBuild" class="paint">Back</button>',back,'buildMenu');
+ $('#backBuild').onclick=back
+}
 function pause(){
- if(state!=='play'&&state!=='settings'&&state!=='kit')return;
- let hint=royale?'Stay inside the white circle. Loot supplies by walking over them. Sirens lure infected and explode after three seconds.':practice?'Try all ten weapons. Number keys 1–0 select them in order.':'Survive five waves and defeat the Bell Keeper.';
- openPanel('paused','<div class="kicker">'+(royale?'Zombie Royale  /  '+BR.alive+' alive':practice?'Firing range':'Wave '+wave+' of 5')+'</div><h1>Paused</h1><p style="text-align:center">'+hint+'</p><div class="links"><button class="paint" id="resume">'+icon('play')+'Resume</button>'+(practice?'<button id="select">Choose weapon</button>':'')+'<button id="options">Settings &amp; controls</button><button id="again">Restart '+(practice?'range':'run')+'</button><button id="exit">Main menu</button></div>',play);
- $('#resume').onclick=play;$('#options').onclick=()=>settings(true);$('#exit').onclick=home;$('#again').onclick=()=>royale?start(false,true,BR.drop):launch(practice);if(practice)$('#select').onclick=()=>armory(true)
+ if(!['play','settings','kit','build'].includes(state))return;
+ let hint=royale?'Stay inside the white circle. Loot supplies by walking over them. Sirens lure infected and explode after three seconds.':practice?'Try all ten weapons. Number keys 1–0 select them in order.':siege.tip;
+ let retry=siege?.saved?readSiegeSave():null;
+ openPanel('paused','<div class="kicker">'+(royale?'Zombie Royale  /  '+BR.alive+' alive':practice?'Firing range':'Wave '+wave+' of '+SIEGE_MAX)+'</div><h1>Paused</h1><p style="text-align:center">'+hint+'</p><div class="links"><button class="paint" id="resume">'+icon('play')+'Resume</button>'+(practice?'<button id="select">Choose weapon</button>':siege?'<button id="pack">Your build</button>':'')+'<button id="options">Settings &amp; controls</button><button id="again">Restart '+(practice?'range':retry?'wave':'run')+'</button><button id="exit">Main menu</button></div>'+
+  (siege?'<small class="saveNote">'+(retry?'Saved at the start of wave '+wave:wave===1?'First save after wave 1':'Local saves unavailable')+'</small>':''),play);
+ $('#resume').onclick=play;$('#options').onclick=()=>settings(true);$('#exit').onclick=home;
+ $('#again').onclick=()=>royale?start(false,true,BR.drop):retry?start(false,false,0,retry):launch(practice);
+ if(practice)$('#select').onclick=()=>armory(true);if(siege)$('#pack').onclick=()=>showBuild(pause)
 }
-function choosePerk(){
- let pool=[0,1,2,3,4],cards='';for(let j=0;j<3;j++){let k=pool.splice(floor(random()*pool.length),1)[0],a=perks[k];cards+='<button class="perk" data-perk="'+k+'">'+icon(a[0])+'<b>'+a[1]+'</b><p>'+a[2]+'</p></button>'}
- openPanel('perk','<div class="kicker">Wave '+wave+' cleared</div><h1>Choose a blessing</h1><div class="perks">'+cards+'</div><p>Pick one to begin wave '+(wave+1)+'. Health and ammunition partially restored.</p>');
- panel.querySelectorAll('.perk').forEach(b=>b.onclick=()=>{perks[b.dataset.perk][3]();newWave();play()})
+function choosePerk(previous=[],shown=null){
+ const plan=siegePlan(wave+1),r=siege.ranks;
+ let pool=shuffled(r.map((_,i)=>i).filter(i=>r[i]<perks[i][3]));
+ // Prefer a fresh set on a reroll. Every offer has a damage or handling
+ // choice, so a defensive streak never traps a player in a weak build.
+ let fresh=pool.filter(i=>!previous.includes(i));
+ if(fresh.length>=3)pool=fresh;
+ const offense=pool.find(i=>[0,1,3,5,6,9,11,14].includes(i));
+ if(offense!==undefined)pool.unshift(pool.splice(pool.indexOf(offense),1)[0]);
+ const choices=shown||shuffled(pool.slice(0,3));
+ let cards=choices.map(i=>{
+  const [sym,title,tip,cap,branch]=perks[i];
+  return '<button class="perk" data-perk="'+i+'"><small>'+branch+'</small>'+
+   '<span class="seal">'+icon(sym)+'</span><b>'+title+'</b><p>'+tip+'</p>'+
+   '<span class="rank">Rank '+(r[i]+1)+' / '+cap+'</span></button>'
+ }).join('');
+ let refill=wave%10===0?'Full heal':'+24 HP';
+ let hint=plan.boss?'Boss   /   ':plan.elite?'Miniboss   /   ':'';
+ let html='<div class="kicker">Wave '+wave+' cleared &nbsp; / &nbsp; '+refill+' &amp; ammo</div>'+
+  '<h1>Choose a blessing</h1><div class="perks">'+cards+'</div>'+
+  '<div class="nextWave"><small>Wave '+(wave+1)+' &nbsp; '+hint+plan.name+'</small><p>'+plan.hint+'</p></div>'+
+  '<div class="altarActions"><button id="reroll" '+(!siege.rerolls?'disabled':'')+'>Reroll &nbsp; ×'+siege.rerolls+'</button><span>'+(touchMode?'Pick one to continue':'Select 1–3')+'</span><button id="pack">Your build</button></div>';
+ openPanel('perk',html,null,'altar');
+ panel.querySelectorAll('[data-perk]').forEach(b=>b.onclick=()=>{
+  if(state!=='perk'||!bless(+b.dataset.perk))return;
+  newWave();play()
+ });
+ $('#reroll').onclick=()=>{if(siege.rerolls){siege.rerolls--;choosePerk(choices)}};
+ $('#pack').onclick=()=>showBuild(()=>choosePerk([],choices))
 }
+
 function finish(win){
  if(royale){fieldReport(win);return}
- let record=score>opts.best;opts.best=max(opts.best,score);save();toll();
- openPanel('finish','<div class="kicker">'+(record?'New best score':'Wave '+wave+' of 5')+'</div><h1>'+(win?'Silence at last':'You fell')+'</h1><div class="score">'+[['Score',score.toLocaleString('en-US')],['Kills',kills],['Headshots',critical],['Accuracy',Math.round(100*connections/max(shotCount,1))+'%']].map(a=>'<div><small>'+a[0]+'</small><strong>'+a[1]+'</strong></div>').join('')+'</div><div class="links"><button class="paint" id="again">'+icon('play')+'New run</button><button id="edit">Loadout</button><button id="exit">Main menu</button></div>');
- $('#again').onclick=()=>launch(false);$('#edit').onclick=()=>{home();armory()};$('#exit').onclick=home
+ const record=score>opts.best,c=!win&&siege.saved?readSiegeSave():null;
+ opts.best=max(opts.best,score);save();toll();
+ const stats=[['Score',score.toLocaleString('en-US')],['Kills',kills],['Bosses',siege.major],['Headshots',critical],['Accuracy',Math.round(100*connections/max(shotCount,1))+'%']];
+ openPanel('finish','<div class="kicker">Wave '+wave+' of '+SIEGE_MAX+(record?' &nbsp; / &nbsp; New best':'')+'</div><h1>'+(win?'Dawn breaks':'You fell')+'</h1>'+
+  '<p>'+(win?'All 50 waves cleared. The abbey stands.':siege.tip)+'</p>'+
+  '<div class="score">'+stats.map(a=>'<div><small>'+a[0]+'</small><strong>'+a[1]+'</strong></div>').join('')+'</div><div class="links">'+
+  (c?'<button class="paint" id="retry">'+icon('play')+'Retry wave '+wave+'</button>':'')+
+  '<button class="'+(c?'':'paint')+'" id="again">New run</button><button id="edit">Loadout</button><button id="exit">Main menu</button></div>',null,'siegeEnd');
+ if(c)$('#retry').onclick=()=>start(false,false,0,c);
+ $('#again').onclick=()=>siege.saved&&!win?siegeBrief():launch(false);
+ $('#edit').onclick=()=>{home();armory()};$('#exit').onclick=home
 }
 function settings(paused=false){
  let close=paused?pause:home;
@@ -84,7 +156,7 @@ function settings(paused=false){
  for(let [k,name,minv,maxv] of [['vol','Sound volume',0,100],['sens','Hip sensitivity',25,220],['ads','ADS sensitivity',10,220],['fov','Field of view',60,100]])html+='<label class="row slider" for="'+k+'"><span>'+name+' <output for="'+k+'" id="'+k+'Val">'+opts[k]+'</output></span><input aria-label="'+name+'" type="range" min="'+minv+'" max="'+maxv+'" value="'+opts[k]+'" id="'+k+'"></label>';
  html+='<label class="row">Render quality<select id="quality">'+['Auto','High','Balanced','Performance'].map(t=>'<option '+(t===opts.quality?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
  for(let [k,name]of [['shake','Camera shake'],['autos','Auto reload'],['fps','Show FPS'],['film','Filmic lighting'],['bloom','Bloom'],['water','Harbor water & reflections']])html+='<label class="row">'+name+'<input type="checkbox" id="'+k+'" '+(opts[k]?'checked':'')+'></label>';
- html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
+ html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash'],['Sprint','Full stick'],['Siege jump','Jump']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
  openPanel('settings',html,close,'settings');$('#done').onclick=close;
  panel.querySelectorAll('input,select').forEach(b=>b.oninput=()=>{let k=b.id;opts[k]=b.type==='checkbox'?b.checked:k==='quality'?b.value:Number(b.value);
  if(b.type==='range')$('#'+k+'Val').textContent=b.value;if(k==='vol'){opts.mute=false;unlock();volume()}if(k==='fov')calibrateSights();save()})
@@ -116,7 +188,7 @@ function armory(inRange=false){
  }
  draw()
 }
-$('#royal').onclick=deployment;$('#run').onclick=()=>launch(false);$('#range').onclick=()=>launch(true);$('#kit').onclick=()=>armory();$('#settings').onclick=()=>settings();
+$('#royal').onclick=deployment;$('#run').onclick=siegeBrief;$('#range').onclick=()=>launch(true);$('#kit').onclick=()=>armory();$('#settings').onclick=()=>settings();
 $('#sound').onclick=()=>{if(!opts.vol){opts.vol=65;opts.mute=false}else opts.mute=!opts.mute;unlock();soundIcon();save()};
 $('#full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('Use your browser’s full screen command.')}};
 function look(dx,dy,isTouch=false){
@@ -189,6 +261,7 @@ document.addEventListener('keydown',e=>{
  let k=e.code;if(e.metaKey||e.ctrlKey||e.altKey)return;
  if(state!=='play'){
  if(e.repeat)return;
+ if(state==='perk'&&/^Digit[1-3]$/.test(k)){panel.querySelectorAll('[data-perk]')[Number(k.slice(-1))-1]?.click();return}
  if((k==='Escape'||k==='KeyP')&&panel.querySelector('.close'))panel.querySelector('.close').click();
  else if(k==='Enter'&&state==='menu'&&!e.target.closest('button'))deployment();return
  }
@@ -225,6 +298,7 @@ hold('#world',note,swipe,e=>fingers.delete(e.pointerId));hold('#tf',e=>{
  note(e);touchTriggers.add(e.pointerId);syncCombat()
 },swipe,e=>{fingers.delete(e.pointerId);touchTriggers.delete(e.pointerId);syncCombat()});
 hold('#ta',latchSight);
+hold('#jump',()=>{if(P.h<=.001)P.vy=6.13});
 $('#theal').onclick=useKit;$('#tlure').onclick=throwBomb;$('#tmap').onclick=toggleMap;$('#tp').onclick=pause;$('#td').onclick=dash;$('#ta').onclick=e=>{if(!e.detail&&!e.pointerType)latchSight()};$('#tr').onclick=()=>requestReload();$('#ts').onclick=()=>requestSwap((slot+1)%kit.length);
 world.addEventListener('webglcontextlost',e=>{e.preventDefault();if(state==='play')pause();toast('Graphics paused. Reload the page to restart.')});
 world.addEventListener('webglcontextrestored',()=>location.reload());
