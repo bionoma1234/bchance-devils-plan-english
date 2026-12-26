@@ -129,7 +129,7 @@ const mixFX=(()=>{
   let k=mechanisms[g.id][phase];
   if(!cue(k,[.177,.31,.34,.32,.16][phase],rate,phase===2?-.16:.12,0,4))clack(rate);
   if(phase===1)cue('fabric',.127,.92,-.28,.012);
-  if(phase===2&&g.pellets>1)for(let i=1;i<g.cap-reload.old;i++)cue('round',.21,rate*jitter(.07),-.15+i*.145,.068*i,3);
+  if(phase===2&&g.pellets>1)for(let i=1;i<weaponCap()-reload.old;i++)cue('round',.21,rate*jitter(.07),-.15+i*.145,.068*i,3);
   if(phase===3){cue('thud',.23,rate,0,.02);if(g.id===8)sfx(185,1080,.34,.09,'triangle')}
  }
  const reports=['drum','pistol','marksman','','smg','lever','triple','burst','','double'];
@@ -152,7 +152,14 @@ const mixFX=(()=>{
  function boom(g){
   if(!active())return;
   const id=g.id,rate=pitches[id]*jitter(.036),heavy=id===2||id===5||g.pellets>1;
-  if(id===3){
+  if(action().fit?.muzzle===1){
+   // A short, filtered report leaves the moving action audible.
+   const sample=reports[id]||(id===3?'timber':'rip');
+   cue(sample,.24,rate*1.13,0,0,5,heavy?1230:1580);
+   sfx(heavy?181:236,58,heavy?.147:.091,heavy?.26:.17,'sine',0,0,4);
+   sfx(2100,420,.077,.116,'bandpass',.003);
+   cue(id===3?'ratchet':id===8?'glass':'slide',.113,rate*1.25,.15,.027,2)
+  }else if(id===3){
    cue('slide',.42,1.42*rate,.13,0,4);cue('timber',.26,1.24*rate,.1,.008);
    sfx(392*rate,61,.258,.23,'triangle',.003,0,4);sfx(3900,420,.206,.26,'bandpass',.009);
    cue('ratchet',.105,1.24,-.14,.144,1)
@@ -172,7 +179,7 @@ const mixFX=(()=>{
   }
   let left=action().ammo;
   if(!left)cue(id===8?'ding':'snap',.28,.88*rate,.13,.082,4);
-  else if(g.cap>=6&&left<=Math.ceil(g.cap*.16)){
+  else if(weaponCap()>=6&&left<=Math.ceil(weaponCap()*.16)){
    // The follower grows more audible as the magazine empties.
    cue(id===8?'glass':'round',.24-.028*left,1.67-left*.109,.21,.044,3)
   }

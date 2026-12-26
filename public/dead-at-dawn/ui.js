@@ -73,6 +73,17 @@ const siegeSeals=[
 // Forge previews render on demand into a single canvas. Use the same
 // attachment meshes, surfaces and sight alignment as the first-person view.
 const forgeMarks={
+ can:'<path d="M2 13h6v6H2M8 11h20v10H8zM12 11v10m12-10v10m-8-6h4m-4 3h4"/>',
+ brake:'<path d="M3 12h6v8H3M9 10h19v12H9zM15 10l-2 6m7-6-2 6m7-6-2 6M14 6l-2-4m8 4-1-4m7 4V2"/>',
+ extended:'<path d="M9 3h12q0 14 7 21l-12 6Q9 21 9 3ZM9 8h12M14 26l11-6M14 12l2 7m2-7 2 6"/>',
+ quick:'<path d="M12 4h13v19H12zM10 23h17v4H10zM12 9h13M2 13h6m-5 5h5m-3 5h2M17 13v6m4-6v6"/>',
+ vertical:'<path d="M5 4h22v5H5zM11 9v15l-2 4h14l-2-4V9M11 14h7m-7 4h7m-7 4h7"/>',
+ angled:'<path d="M3 5h26v5H3zM8 10l8 15h9l-4-15M13 10l6 11m-5 4h13"/>',
+ skeletal:'<path d="M3 6h5v21H3zM8 8h20v8h-9L8 25zM8 13h11l-11 6zM23 8v8"/>',
+ padded:'<path d="M2 6h6v21H2zM8 8h16v3h5v8h-9L8 25zM10 5h11v3M12 13h7m-7 4h4"/>',
+ reflex:'<path d="M6 24V13a10 10 0 1 1 20 0v11M4 24h24v4H4z"/><circle cx="16" cy="14" r="2" fill="currentColor"/>',
+ holo:'<rect x="3" y="5" width="26" height="22" rx="5"/><circle cx="16" cy="16" r="6"/><path d="M16 16h.1M16 8v3m0 10v3M8 16h3m10 0h3"/>',
+ scope:'<circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="9"/><path d="M16 7v6m0 6v6M7 16h6m6 0h6"/>',
  forge:'<path d="m10 7 11-4 5 5-5 4-2-2-7 7-3-3 7-7-2-1-3 3zM3 20h25l-6 5h-4l2 4H9l2-4H7z"/>',
  ember:'<path d="M17 2c1 9-6 10-6 15-3-1-3-6-3-6S1 20 9 27c6 5 16 1 17-7 1-5-4-14-9-18Z"/><path d="m16 15-4 8 4 4 5-5Z" stroke="none" fill="currentColor"/>',
  rail1:'<path d="M4 7h5v18H4zM23 7h5v18h-5zM9 11h14M9 21h14M14 11v10m4-10v10"/>',
@@ -87,24 +98,73 @@ function stamp(key){
 function forgeButton(){
  return '<button id="workshop" aria-label="Weapon Forge">'+stamp('forge')+'Weapon Forge<span class="bank">'+stamp('ember')+forge.embers+'</span></button>'
 }
-function forgeSheet(ids,n,loan,set,back,selected=0){
+const mountLabels={optic:'Optic',muzzle:'Muzzle',mag:'Magazine',grip:'Grip',stock:'Stock',rail:'Rail',core:'Core'};
+const mountMarks={optic:['','reflex','holo','scope'],muzzle:['','can','brake'],mag:['','extended','quick'],grip:['','vertical','angled'],stock:['','skeletal','padded'],rail:['','rail1','rail2','target'],core:['','core1','ember','core3']};
+function withBuild(id,fit,paint){
+ forgePreview={id,fit};
+ try{return paint()}finally{forgePreview=null}
+}
+function forgeStats(g,f){
+ const delta=v=>Math.abs(v-1)<.005?'Base':(v>1?'+':'−')+Math.round(Math.abs(v-1)*100)+'%';
+ const stat=(name,value,factor=1)=>'<div class="'+(factor>1.004?'gain':factor<.996?'loss':'')+'"><small>'+name+'</small>'+value+'</div>';
+ return stat('Damage',Number((g.dmg*rankPower(f)).toFixed(1))+(g.pellets>1?' × '+g.pellets:''),rankPower(f))+
+  stat('Ammo',f.capacity,f.capacity/g.cap)+stat('Reload',(g.reload/f.reload).toFixed(2)+' s',f.reload)+
+  stat('ADS',Math.round(3890/(g.handle.raise*f.aim))+' ms',f.aim)+stat('Recoil',delta(f.kick),1/f.kick)+
+  stat('Draw',Math.round(1000*g.handle.draw/f.draw)+' ms',f.draw)
+}
+let rangeReturn=null;
+// G opens the same workbench for the gun in hand. Normal and comparison
+// mode share a profile, so editing stock never overwrites the equipped gun.
+function rangeForge(id=slot){
+ if(!practice)return;
+ forgeSheet(guns.map(g=>g.id),rangeLoan?.wave||0,rangeLoan,v=>{rangeLoan=v;syncFittings()},(_,chosen)=>{
+  if(rangeStock)toggleRangeStock();
+  slot=chosen;resetKick();resetTargets()
+  swapping=reload=null;inspect=autodelay=shotKick=flash=0;
+  const a=action();a.ammo=weaponCap();a.age=3;a.pattern=a.burst=a.sequence=a.cool=a.nextPulse=0;
+  play();message(gun().name+'   ·   Forge build')
+ },id,'range')
+}
+function testInRange(id,ids,loan,mods,run,back){
+ const restore=run?suspendSiege():null;
+ const runes=ids.map((k,i)=>[k,mods?.[i]??opts.mods[i]]);
+ rangeReturn=()=>{
+  const borrowed=rangeLoan;
+  rangeReturn=rangeLoan=null;rangeStock=false;
+  if(restore)restore();else{practice=false;kit=[];siege=null;slot=0}
+  back(borrowed)
+ };
+ start(true,false,0,null,loan);slot=id;
+ for(const [k,r] of runes)kit[k].mod=r;
+ announce(gun().name+'   ·   Firing range',1.3)
+}
+function forgeSheet(ids,n,loan,set,back,selected=0,context='siege',mods=null,category='optic'){
  if(!ready())return;
- let pos=selected,rotation=0,pending=null,purchaseLock=false,focusKey='';
- const done=()=>{if(state==='forge')back(loan)};
- const shell='<div class="smith"><header><div><small>Abbey Siege &nbsp; / &nbsp; Wave '+n+'</small><h1>Weapon Forge</h1></div>'+
+ const range=context==='range',live=context==='live';
+ let pos=selected,rotation=0,pending=null,purchaseLock=false,focusKey='',tab=category;
+ const done=()=>{if(state==='forge')back(loan,ids[pos])};
+ const source=range?'Firing range':n?'Abbey Siege &nbsp; / &nbsp; Wave '+n:'Siege &nbsp; / &nbsp; Loadout';
+ const shell='<div class="smith"><header><div><small>'+source+'</small><h1>Weapon Forge</h1></div>'+
   '<div class="bank" id="balance"></div></header><div class="workbench"><div class="benchMain">'+
-  '<div id="forgeTabs"></div><div class="gunStage"><canvas id="forgeModel" width="960" height="365" title="Drag to rotate"></canvas>'+
+  '<div id="forgeTabs"'+(range?' class="picker"':'')+'></div><div class="gunStage"><canvas id="forgeModel" width="960" height="365" title="Drag to rotate"></canvas>'+
   '<div class="forgeStats" id="forgeStats"></div></div><div id="forgeLevel"></div></div>'+
   '<div class="mounts" id="mounts"></div></div><footer><p class="forgeNote" id="forgeNote" aria-live="polite"></p>'+
-  '<button id="forgeDone" class="paint">Done</button></footer></div>';
+  (range?'':'<button id="testBuild">'+stamp('target')+'Test in range</button>')+
+  '<button id="forgeDone" class="paint">'+(range?'Equip &amp; test':'Done')+'</button></footer></div>';
  openPanel('forge',shell,done,'forgeScreen');$('#forgeDone').onclick=done;
+ if(!range)$('#testBuild').onclick=()=>{
+  if(state!=='forge')return;
+  testInRange(ids[pos],ids,loan,mods,live,value=>{
+   if(loan!==value)set(value);
+   forgeSheet(ids,n,value,set,back,pos,context,mods,tab)
+  })
+ };
  const canvas=$('#forgeModel');
- const trial=trialCore(n);
+ const trial=n&&!range?trialCore(n):0;
  function model(){
   if(state!=='forge'||!canvas.isConnected)return;
   const id=ids[pos];
-  forgePreview={id,fit:fittingsFor(id,loan)};
-  try{makePreview(id,rotation,true,canvas)}finally{forgePreview=null}
+  withBuild(id,fittingsFor(id,loan),()=>makePreview(id,rotation,true,canvas))
  }
  let drag=0;
  canvas.onpointerdown=e=>{drag=e.clientX-rotation/.012;canvas.setPointerCapture(e.pointerId)};
@@ -113,41 +173,47 @@ function forgeSheet(ids,n,loan,set,back,selected=0){
   rotation=(e.clientX-drag)*.012;
   if(pending===null)pending=requestAnimationFrame(()=>{pending=null;model()})
  };
- function group(key,fit,borrowed){
-  const isRail=key==='rail',sel=fit[key],catalog=sockets[key];
-  let html='<div class="socketGroup"><div class="socketLabel"><small>'+(isRail?'Rail':'Elemental core')+'</small><span>'+
-   (sel?catalog[sel][0]+(!isRail&&borrowed?' · Loan':''):'Empty')+'</span></div>';
+ function group(key,fit,borrowed,g){
+  const isCore=key==='core',sel=fit[key],catalog=sockets[key];
+  let html='<div class="socketGroup"><div class="socketLabel"><small>'+mountLabels[key]+'</small><span>'+
+   catalog[sel][0]+(isCore&&borrowed?' · Loan':'')+'</span></div>';
   for(let i=1;i<catalog.length;i++){
-   const [label,desc,limit]=catalog[i],on=i===sel,blocked=fit.rank<limit,offer=!isRail&&i===trial&&blocked;
-   const mark=[['','rail1','rail2','target'],['','core1','ember','core3']][+!isRail][i];
-   const tag=on?(borrowed&&!isRail?'On loan':'Fitted'):offer?'Try · W'+n:blocked?stamp('lock')+grade[limit]:'+';
+   const [label,info,limit]=catalog[i],on=i===sel,blocked=fit.rank<limit,offer=isCore&&i===trial&&blocked;
+   const desc=key==='mag'&&i===1?info.replace('+33% capacity',g.cap+' → '+extendedCapacity(g)+' rounds'):
+    g.pellets===1&&g.id!==4?info.replace('spread','horizontal kick'):info;
+   const tag=on?(borrowed&&isCore?'On loan':'Fitted'):offer?'Try · W'+n:blocked?stamp('lock')+grade[limit]:'+';
    html+='<button type="button" data-part="'+key+i+'" class="socket '+key+i+(on?' fitted':offer?' offered':'')+'" aria-pressed="'+on+'"'+
-    (blocked&&!offer?' disabled':'')+' title="'+(on?'Remove':offer?'Borrow for wave '+n:blocked?'Unlock at rank '+grade[limit]:'Equip')+' '+label+'">'+
-    stamp(mark)+'<span><b>'+label+'</b><em>'+desc+'</em></span><strong>'+tag+'</strong></button>'
+    (blocked&&!offer&&!on?' disabled':'')+' title="'+(on?'Remove':offer?'Borrow for wave '+n:blocked?'Unlock at rank '+grade[limit]:'Equip')+' '+label+'">'+
+    stamp(mountMarks[key][i])+'<span><b>'+label+'</b><em>'+desc+'</em></span><strong>'+tag+'</strong></button>'
   }
   return html+'</div>'
  }
- function render(note=''){
+ function render(note='',redraw=true){
   const id=ids[pos],g=guns[id],fit=fittingsFor(id,loan),r=fit.rank,cost=rankCosts[r],borrowed=loan?.id===id;
   const [skill,desc]=masterwork[id];
   const unlock=r===0?sockets.rail[3][0]:r<4?sockets.core[r][0]:skill;
   $('#balance').innerHTML=stamp('ember')+'<b>'+forge.embers+'</b> Embers';
-  $('#forgeTabs').innerHTML=ids.map((k,j)=>'<button data-pos="'+j+'" aria-pressed="'+(pos===j)+'"><small>'+(j?'Secondary':'Primary')+'</small>'+guns[k].name+'</button>').join('');
-  canvas.setAttribute('aria-label',g.name+' with '+sockets.rail[fit.rail][0]+' and '+sockets.core[fit.core][0]+'. Drag to rotate.');
-  $('#forgeStats').innerHTML='<div><small>Damage</small>'+Number((g.dmg*rankPower(fit)).toFixed(1))+(g.pellets>1?' × '+g.pellets:'')+
-   '</div><div><small>Reload</small>'+(g.reload/rankReload(fit)).toFixed(2)+' s</div><div><small>Rank</small>'+grade[r]+'</div>';
+  $('#forgeTabs').innerHTML=range?'<button aria-label="Previous weapon" data-pos="'+((pos+9)%10)+'">‹</button><div><small>'+g.kind+' &nbsp; / &nbsp; '+(id+1)+' of '+ids.length+'</small>'+g.name+'</div><button aria-label="Next weapon" data-pos="'+((pos+1)%10)+'">›</button>':
+   ids.map((k,j)=>'<button data-pos="'+j+'" aria-pressed="'+(pos===j)+'"><small>'+(j?'Secondary':'Primary')+'</small>'+guns[k].name+'</button>').join('');
+  canvas.setAttribute('aria-label',g.name+' · '+fittingKeys.filter(k=>fit[k]).map(k=>sockets[k][fit[k]][0]).join(', ')+'. Drag to rotate.');
+  $('#forgeStats').innerHTML=forgeStats(g,fit);
   $('#forgeLevel').innerHTML='<div class="rankRow"><span class="gradeBar" aria-label="Rank '+r+' of 5">'+
     rankCosts.map((_,j)=>'<i class="'+(j<r?'filled':'')+'"></i>').join('')+'</span>'+
-    '<small>'+(r<5?'Per rank · +5% damage · +3% reload speed':'+25% damage · +15% reload speed')+'</small></div>'+ 
+    '<small>'+(r<5?'Per rank · +5% damage · +3% reload speed':'+25% damage · +15% reload speed')+'</small></div>'+
     (r<5?'<button class="smithUpgrade" id="temper" aria-label="Upgrade to rank '+grade[r+1]+' for '+cost+' Embers. Unlock '+unlock+'" '+(forge.embers<cost?'disabled':'')+'>Upgrade '+grade[r+1]+' · '+unlock+'<span>'+stamp('ember')+cost+'</span></button>':
      '<div class="mastered">'+stamp('trophy')+' Masterwork</div>')+
     '<p class="signature"><b>Rank V &nbsp; · &nbsp; '+skill+'</b> &nbsp;'+desc+'</p>';
-  $('#mounts').innerHTML=group('rail',fit,false)+group('core',fit,borrowed);
-  const loanCopy=loan?sockets.core[loan.core][0]+' on '+guns[loan.id].name+' lasts for wave '+n+' only.':r<sockets.core[trial][2]?'Try a core for one wave.':'Tap a fitted part to remove it.';
+  $('#mounts').innerHTML='<div class="mountHead"><small>Attachments</small><span>'+fittingKeys.filter(k=>fit[k]).length+' / 7 fitted</span></div>'+
+    '<div class="mountTabs">'+Object.keys(mountLabels).map(k=>'<button data-socket="'+k+'" aria-pressed="'+(k===tab)+'" class="'+(fit[k]?'installed':'')+'">'+
+    stamp(mountMarks[k][fit[k]||1])+'<span>'+mountLabels[k]+'</span><em>'+sockets[k][fit[k]][0]+'</em></button>').join('')+'</div>'+group(tab,fit,borrowed,g);
+  const loanCopy=loan?sockets.core[loan.core][0]+' on '+guns[loan.id].name+' for wave '+n+'.':trial&&r<sockets.core[trial][2]?'Borrow a core for one wave.':'Earn Embers in Siege.';
   $('#forgeNote').textContent=!forgeSaved?'Storage unavailable. Changes last for this session.':note||
-   ('Ranks and parts persist across Siege runs. '+loanCopy);
+   (tab==='core'?loanCopy:'Saved per weapon. Tap a fitted part to remove it.');
   panel.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{
    pos=+b.dataset.pos;focusKey='[data-pos="'+pos+'"]';rotation=0;render()
+  });
+  panel.querySelectorAll('[data-socket]').forEach(b=>b.onclick=()=>{
+   tab=b.dataset.socket;focusKey='[data-socket="'+tab+'"]';render('',false)
   });
   panel.querySelectorAll('[data-part]').forEach(b=>b.onclick=()=>{
    const part=b.dataset.part,key=part.slice(0,-1),v=+part.slice(-1),item=sockets[key][v];
@@ -161,7 +227,8 @@ function forgeSheet(ids,n,loan,set,back,selected=0){
    }
    if(!fitWeapon(id,key,fit[key]===v?0:v))return;
    if(key==='core'&&borrowed){loan=null;set(null)}
-   clack(fit[key]===v?.88:1.47);render(item[0]+(fit[key]===v?' removed.':' fitted to '+g.name+'. Stays across Siege runs.'))
+   clack(fit[key]===v?.88:1.47);
+   render(item[0]+(fit[key]===v?' removed.':' fitted to '+g.name+'.')+(live&&key==='mag'&&v===1&&fit.mag!==v?' Reload to fill the extra space.':''))
   });
   if(cost)$('#temper').onclick=()=>{
    if(purchaseLock||state!=='forge'||!upgradeWeapon(id))return;
@@ -171,7 +238,7 @@ function forgeSheet(ids,n,loan,set,back,selected=0){
    }
    clack(1.9);focusKey='#temper';render(g.name+' reached rank '+grade[r+1]+'. '+unlock+' unlocked.')
   };
-  model();
+  if(redraw)model();
   if(focusKey&&document.activeElement===document.body)panel.querySelector(focusKey)?.focus?.({preventScroll:true})
  }
  render()
@@ -179,7 +246,7 @@ function forgeSheet(ids,n,loan,set,back,selected=0){
 function runForge(back,n,selected=slot){
  // In the blessing screen, the next wave is the only eligible loan.
  const ids=kit.map(w=>w.id);
- forgeSheet(ids,n,validLoan(siege.loan,n,ids),setLoan,back,selected)
+ forgeSheet(ids,n,validLoan(siege.loan,n,ids),setLoan,back,selected,'live',kit.map(a=>a.mod))
 }
 
 function siegeBrief(freshLoan=null){
@@ -203,7 +270,7 @@ function siegeBrief(freshLoan=null){
  $('#workshop').onclick=()=>forgeSheet(ids,w,loan,value=>{
   loan=value;
   if(c){c.loan=value;saveLoan(resumeId(c),w,value)}
- },()=>siegeBrief(loan));
+ },()=>siegeBrief(loan),0,'siege',c?.kit.map(a=>a.mod));
  $('#beginSiege').onclick=()=>{if(ready())start(false,false,0,null,c?null:loan)}
 }
 function showBuild(back){
@@ -211,7 +278,7 @@ function showBuild(back){
  openPanel('build','<div class="kicker">Abbey Siege &nbsp; / &nbsp; Wave '+wave+'</div><h1>Your build</h1>'+
   '<div class="buildGuns">'+kit.map(w=>{
    const n=siege.cleared===wave?wave+1:wave,f=fittingsFor(w.id,siege.loan?.wave===n?siege.loan:null);
-   return '<div><b>'+guns[w.id].name+' &nbsp; '+grade[f.rank]+'</b><span>'+sockets.rail[f.rail][0]+' · '+(f.core?sockets.core[f.core][0]:'No core')+(siege.loan?.wave===n&&siege.loan.id===w.id?' (loan)':'')+'</span></div>'
+   return '<div><b>'+guns[w.id].name+' &nbsp; '+grade[f.rank]+'</b><span>'+(fittingKeys.filter(k=>f[k]).map(k=>sockets[k][f[k]][0]).join(' · ')||'Factory parts')+(siege.loan?.wave===n&&siege.loan.id===w.id?' (loan)':'')+'</span></div>'
   }).join('')+'</div><small>Run blessings &nbsp; · &nbsp; '+P.hp+' / '+P.max+' HP</small>'+
   (rows?'<ul class="buildList">'+rows+'</ul>':'<p>Choose your first blessing after wave 1.</p>')+
   '<div class="boonGuide"><small>Temporary relics</small>'+boons.map((b,i)=>'<div><b style="color:'+b[2]+'">◆ &nbsp;'+b[0]+(siege.buffs[i]>0?' · '+Math.ceil(siege.buffs[i])+'s':'')+'</b><span>'+b[1]+'</span></div>').join('')+'</div>'+
@@ -220,13 +287,21 @@ function showBuild(back){
 }
 function pause(){
  if(!['play','settings','kit','build','forge'].includes(state))return;
- let hint=royale?'Stay inside the white circle. Loot supplies by walking over them. Sirens lure infected and explode after three seconds.':practice?'Try all ten weapons. Number keys 1–0 select them in order.':siege.tip;
+ let hint=royale?'Stay inside the white circle. Loot supplies by walking over them. Sirens lure infected and explode after three seconds.':practice?(touchMode?'Test all ten weapons with unlimited reserves.':'1–0 select weapon · B compares builds · G opens the Forge'):siege.tip;
  let retry=siege?.saved?readSiegeSave():null;
- openPanel('paused','<div class="kicker">'+(royale?'Zombie Royale  /  '+BR.alive+' alive':practice?'Firing range':'Wave '+wave+' of '+SIEGE_MAX)+'</div><h1>Paused</h1><p style="text-align:center">'+hint+'</p><div class="links"><button class="paint" id="resume">'+icon('play')+'Resume</button>'+(practice?'<button id="select">Choose weapon</button>':siege?forgeButton()+'<button id="pack">Your build</button>':'')+'<button id="options">Settings &amp; controls</button><button id="again">Restart '+(practice?'range':retry?'wave':'run')+'</button><button id="exit">Main menu</button></div>'+
+ openPanel('paused','<div class="kicker">'+(royale?'Zombie Royale  /  '+BR.alive+' alive':practice?'Firing range':'Wave '+wave+' of '+SIEGE_MAX)+'</div><h1>Paused</h1><p style="text-align:center">'+hint+'</p><div class="links"><button class="paint" id="resume">'+icon('play')+'Resume</button>'+(practice?forgeButton()+'<button id="compare">'+(rangeStock?'Use Forge build':'Compare with factory')+'</button><button id="select">Choose weapon</button>':siege?forgeButton()+'<button id="pack">Your build</button>':'')+'<button id="options">Settings &amp; controls</button><button id="again">Restart '+(practice?'range':retry?'wave':'run')+'</button><button id="exit">'+(practice&&rangeReturn?'Return to Forge':'Main menu')+'</button></div>'+
   (siege?'<small class="saveNote">'+(retry?'Saved at the start of wave '+wave:wave===1?'First save after wave 1':'Local saves unavailable')+'</small>':''),play);
- $('#resume').onclick=play;$('#options').onclick=()=>settings(true);$('#exit').onclick=home;
+ $('#resume').onclick=play;$('#options').onclick=()=>settings(true);$('#exit').onclick=practice&&rangeReturn?rangeReturn:home;
  $('#again').onclick=()=>royale?start(false,true,BR.drop):retry?start(false,false,0,retry):launch(practice);
- if(practice)$('#select').onclick=()=>armory(true);if(siege){$('#pack').onclick=()=>showBuild(pause);$('#workshop').onclick=()=>runForge(pause,wave)}
+ if(practice){
+  $('#select').onclick=()=>armory(true);$('#workshop').onclick=()=>rangeForge();
+  $('#compare').onclick=()=>{toggleRangeStock();play()};
+  $('#again').onclick=()=>{
+   const gunId=slot,mods=kit.map(a=>a.mod),stock=rangeStock;
+   start(true,false,0,null,rangeLoan);slot=gunId;kit.forEach((a,i)=>a.mod=mods[i]);if(stock)toggleRangeStock()
+  }
+ }
+ if(siege){$('#pack').onclick=()=>showBuild(pause);$('#workshop').onclick=()=>runForge(pause,wave)}
 }
 function choosePerk(previous=[],shown=null){
  const plan=siegePlan(wave+1),r=siege.ranks;
@@ -277,7 +352,7 @@ function finish(win){
   const saved=readSiegeSave(),ids=saved?saved.kit.map(w=>w.id):opts.slots,n=saved?.nextWave||1;
   forgeSheet(ids,n,validLoan(saved?.loan,n,ids),value=>{
    if(saved)saveLoan(resumeId(saved),n,value)
-  },loan=>siegeBrief(loan),slot)
+  },loan=>siegeBrief(loan),slot,'siege',saved?.kit.map(a=>a.mod))
  };
  if(c)$('#retry').onclick=()=>start(false,false,0,c);
  $('#again').onclick=()=>siege.saved&&!win?siegeBrief():launch(false);
@@ -289,7 +364,7 @@ function settings(paused=false){
  for(let [k,name,minv,maxv] of [['vol','Sound volume',0,100],['sens','Hip sensitivity',25,220],['ads','ADS sensitivity',10,220],['fov','Field of view',60,100]])html+='<label class="row slider" for="'+k+'"><span>'+name+' <output for="'+k+'" id="'+k+'Val">'+opts[k]+'</output></span><input aria-label="'+name+'" type="range" min="'+minv+'" max="'+maxv+'" value="'+opts[k]+'" id="'+k+'"></label>';
  html+='<label class="row">Render quality<select id="quality">'+['Auto','High','Balanced','Performance'].map(t=>'<option '+(t===opts.quality?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
  for(let [k,name]of [['shake','Camera shake'],['autos','Auto reload'],['fps','Show FPS'],['film','Filmic lighting'],['bloom','Bloom'],['water','Harbor water & reflections']])html+='<label class="row">'+name+'<input type="checkbox" id="'+k+'" '+(opts[k]?'checked':'')+'></label>';
- html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash'],['Sprint','Full stick'],['Siege jump','Jump']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
+ html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash'],['Sprint','Full stick'],['Siege jump','Jump']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Range Forge','G'],['Compare','B'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
  openPanel('settings',html,close,'settings');$('#done').onclick=close;
  panel.querySelectorAll('input,select').forEach(b=>b.oninput=()=>{let k=b.id;opts[k]=b.type==='checkbox'?b.checked:k==='quality'?b.value:Number(b.value);
  if(b.type==='range')$('#'+k+'Val').textContent=b.value;if(k==='vol'){opts.mute=false;unlock();volume()}if(k==='fov')calibrateSights();save()})
@@ -300,23 +375,33 @@ function armory(inRange=false){
  if(!previews.length)previews=guns.map(g=>makePreview(g.id));
  function draw(){
  let g=guns[k],mod=inRange?localMod:opts.mods[active];
+ const fit=inRange?kit[k].fit:fittingsFor(k),key=fit?fittingKeys.map(name=>fit[name]).join('')+fit.rank:'base';
  let html='<header><h1>'+(inRange?'Firing range':'Loadout')+'</h1><div class="tabs">'+(inRange?'':opts.slots.map((id,i)=>'<button data-tab="'+i+'" class="'+(i===active?'on':'')+'"><span>'+(i===0?'Primary':'Secondary')+'</span>'+guns[id].name+'</button>').join(''))+'</div></header><div class="arms"><div class="weapons">';
  for(let a of guns){let pos=opts.slots.indexOf(a.id);html+='<button data-gun="'+a.id+'" class="'+(a.id===k?'on':'')+'"><b>'+(inRange?(a.id+1)%10:pos<0?'':pos+1)+'</b><img alt="" src="'+previews[a.id]+'">'+a.name+'</button>'}
- if(!highPreviews[k])highPreviews[k]=makePreview(k,0,true);
+ if(highPreviews[k]?.key!==key)highPreviews[k]={key,image:withBuild(k,fit,()=>makePreview(k,0,true))};
  html+='</div><div class="preview"><small>'+g.kind+'</small><h2>'+g.name+'</h2><canvas width="960" height="365" id="inspect" aria-label="Drag to turn the '+g.name+' weapon model" title="Drag to rotate"></canvas><p>'+g.desc+'</p><div class="arsenalData">';
- for(let [a,b]of [['Damage',g.dmg+(g.pellets>1?' × '+g.pellets:'')],['RPM',g.rpm],['Ammo',g.cap+' / '+g.stock],['Reload',g.reload+'s']])html+='<div><small>'+a+'</small>'+b+'</div>';
- html+='</div><div class="runes">'+runes.map((r,i)=>'<button class="'+(i===mod?'on':'')+'" data-mod="'+i+'">'+r[0]+'</button>').join('')+'</div><div class="runeInfo">'+runes[mod][1]+'</div></div></div><footer><p>'+(inRange?'Unlimited reserves':'Choose two weapons and a rune for each.')+'</p><button id="accept" class="paint">'+(inRange?'Equip':'Done')+'</button></footer>';
+ for(let [a,b]of [['Damage',Number((g.dmg*rankPower(fit)).toFixed(1))+(g.pellets>1?' × '+g.pellets:'')],['RPM',g.rpm],['Ammo',(fit?.capacity||g.cap)+' / '+g.stock],['Reload',(g.reload/(fit?.reload||1)).toFixed(2)+' s']])html+='<div><small>'+a+'</small>'+b+'</div>';
+ html+='</div><div class="runes">'+runes.map((r,i)=>'<button class="'+(i===mod?'on':'')+'" data-mod="'+i+'">'+r[0]+'</button>').join('')+'</div><div class="runeInfo">'+runes[mod][1]+'</div></div></div><footer><p>'+(inRange?'Unlimited reserves':'Choose two weapons and a rune for each.')+'</p>'+forgeButton()+'<button id="accept" class="paint">'+(inRange?'Equip':'Done')+'</button></footer>';
  openPanel('kit',html,back,'armory');
  panel.querySelectorAll('[data-gun]').forEach(b=>b.onclick=()=>{let id=+b.dataset.gun;if(inRange)localMod=kit[id].mod;else{if(opts.slots[1-active]===id)opts.slots[1-active]=k;opts.slots[active]=id;save()}k=id;draw()});
  panel.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{active=+b.dataset.tab;k=opts.slots[active];draw()});
  panel.querySelectorAll('[data-mod]').forEach(b=>b.onclick=()=>{if(inRange)localMod=+b.dataset.mod;else{opts.mods[active]=+b.dataset.mod;save()}draw()});
- $('#accept').onclick=()=>{if(inRange){play();kit[k].mod=localMod;swapping=null;requestSwap(k)}else home()};
+ $('#workshop').onclick=()=>{
+  if(inRange){setRune();rangeForge(k)}
+  else forgeSheet(opts.slots,0,null,()=>{},draw,active,'loadout')
+ };
+ function setRune(){
+  if(kit[k].mod===localMod)return;
+  kit[k].mod=localMod;
+  kit[k].tests=[{hits:0,shots:0},{hits:0,shots:0}]
+ }
+ $('#accept').onclick=()=>{if(inRange){setRune();play();swapping=null;requestSwap(k)}else home()};
  let img=$('#inspect'),startX,pending=null,rotation=0;
- function resetPose(){if(pending!==null)cancelAnimationFrame(pending);pending=null;let c=img.getContext('2d');c.globalCompositeOperation='copy';c.drawImage(highPreviews[k],0,0)}
+ function resetPose(){if(pending!==null)cancelAnimationFrame(pending);pending=null;let c=img.getContext('2d');c.globalCompositeOperation='copy';c.drawImage(highPreviews[k].image,0,0)}
  resetPose();
  img.onpointerdown=e=>{startX=e.clientX;img.setPointerCapture(e.pointerId)};
  img.onpointermove=e=>{if(!img.hasPointerCapture(e.pointerId))return;rotation=(e.clientX-startX)*.012;
- if(pending===null)pending=requestAnimationFrame(()=>{pending=null;if(img.isConnected&&state==='kit')makePreview(k,rotation,true,img)})};
+ if(pending===null)pending=requestAnimationFrame(()=>{pending=null;if(img.isConnected&&state==='kit')withBuild(k,fit,()=>makePreview(k,rotation,true,img))})};
  img.onlostpointercapture=resetPose
  }
  draw()
@@ -404,7 +489,8 @@ document.addEventListener('keydown',e=>{
  if(k==='KeyQ')requestSwap((slot+1)%kit.length);
  if(k.startsWith('Digit'))requestSwap((+k.slice(5)+9)%10);
  if(k==='KeyV'&&!aim&&!reload&&!swapping){inspect=1.08;mixFX.handle('check')}
- if(k==='KeyF')dash();if(royale&&k==='KeyM')toggleMap();if(k==='KeyH')useKit();if(k==='KeyG')throwBomb();
+ if(k==='KeyF')dash();if(royale&&k==='KeyM')toggleMap();if(k==='KeyH')useKit();if(k==='KeyG'){if(practice)rangeForge();else if(royale)throwBomb()}
+ if(practice&&k==='KeyB')toggleRangeStock();
  if(k==='Space'&&P.h<=.001)P.vy=6.13;
  if(k==='KeyC')latchSight();
  if(k==='KeyZ'||k==='KeyX'){

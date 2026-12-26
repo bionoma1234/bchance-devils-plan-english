@@ -370,3 +370,83 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
  #panel.altar{gap:1.1vh}.forgeAward #workshop{min-height:24px;padding:.25em .75em}
 }
 
+/* The slot picker stays in view while the parts below it change. */
+.mounts{gap:1em;grid-template-rows:auto auto minmax(0,1fr);align-content:start}
+.mountHead{display:flex;justify-content:space-between;align-items:baseline}
+.mountHead span{font-size:.91em;font-weight:700;color:#e8cfad}
+.mountTabs{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.5em}
+.mountTabs button{grid-column:span 4;display:grid;gap:.27em;justify-items:center;padding:.75em .2em;background:#131c2999;border:1px solid #f4d1b62a;font-size:inherit;color:#e4d4c4;min-width:0;letter-spacing:.02em}
+.mountTabs button:nth-child(-n+4){grid-column:span 3}
+.mountTabs button span{font:900 1.04em var(--font)}
+.mountTabs button em{font:500 .84em var(--small);color:#bcafac;text-transform:none}
+.mountTabs .icon{width:1.94em;height:1.94em;color:#e1c8aa;stroke-width:1.9}
+.mountTabs .installed em,.mountTabs .installed .icon{color:#95e8d4}
+.mountTabs .installed:after{content:"";width:5px;height:5px;position:absolute;right:7px;top:7px;background:#95e8d4;box-shadow:0 0 7px #92ffec91;border-radius:50%}
+.mountTabs button:is(:hover,:focus-visible,[aria-pressed=true]){border-color:#ffc17e;background:linear-gradient(0deg,#ff8d3c24,#fca44a0d);color:var(--bone)}
+.mountTabs button[aria-pressed=true]{box-shadow:inset 0 -2px var(--gold)}
+.mountTabs button[aria-pressed=true] .icon{color:#ffc478}
+.socketGroup{grid-template-rows:auto repeat(3,minmax(0,1fr))}
+.socket em{font-size:.98em}
+.socketLabel span{color:#ffca80}
+.socketGroup .socket{min-height:4.8em}
+.socket:not(.fitted):enabled strong{font-size:1.25em}
+.socket.offered:enabled strong{font-size:.87em}
+#forgeTabs.picker{grid-template-columns:auto 1fr auto;text-align:center;align-items:center}
+#forgeTabs.picker button{font:700 2em var(--small);padding:0 .66em;min-height:44px;color:var(--bright)}
+#forgeTabs.picker div{font:900 1.36em var(--font);text-transform:uppercase;color:var(--bone)}
+#forgeTabs.picker small{display:block;margin-bottom:.16em;color:var(--gold)}
+.forgeStats{font-size:1.2em;row-gap:.66em;padding-block:.22em}
+.forgeStats div:nth-child(4){border:0}
+.forgeStats small{font-size:.66em;color:#e8c8a9}
+.forgeStats .gain{color:#95e8d4}
+.forgeStats .loss{color:#ffa380}
+.smith footer button{white-space:nowrap}
+.smith footer .paint{padding-inline:2em}
+#testBuild{padding:.73em 1.3em;border:1px solid #ffb164aa;color:var(--bright);font-size:1.12em;gap:.6em;margin-left:auto;background:#45221e82}
+#testBuild:hover,#testBuild:focus-visible{background:#7c3022}
+#testBuild .icon{width:1.11em;height:1.11em}
+.smith .forgeNote{max-width:52%;text-wrap:pretty}
+@media(min-aspect-ratio:1/1) and (min-width:611px){
+ #forgeModel{height:clamp(123px,25vh,333px)}
+ .workbench{gap:min(3.5vw,51px)}
+ .smith{width:min(90vw,158vh,1440px);gap:2.2vh}
+ .benchMain{gap:1.5vh}
+}
+@media(max-width:980px){
+ .mountTabs{gap:.36em}
+ .mountTabs button em{font-size:.8em}
+ .socketGroup .socket{min-height:4em}
+}
+@media(max-height:600px) and (min-aspect-ratio:1/1){
+ .smith{gap:1.4vh}.benchMain,.mounts{gap:1.2vh}
+ .mountTabs button{font-size:11px;padding-block:.32em;gap:1px}
+ .mountTabs button .icon{width:1.4em;height:1.4em}
+ .socketGroup .socket{min-height:3.3em}
+ .forgeStats{font-size:1.08em;row-gap:.42em}
+ .smith footer{font-size:11px}
+ #forgeModel{height:21vh}
+}
+@media(max-aspect-ratio:1/1),(max-width:610px){
+ .mountTabs button{gap:.16em;padding-block:.47em}
+ .mountTabs .icon{height:1.64em;width:1.64em}
+ .mounts{gap:.64em;grid-template-rows:auto auto auto}
+ .mountTabs button span{font-size:.97em}
+ .mountTabs button em{font-size:.8em}
+ .socketGroup{grid-template-rows:auto;grid-auto-rows:minmax(47px,auto)}
+ .socketGroup .socket{min-height:46px}
+ .smith footer{display:grid;grid-template-columns:1fr auto;gap:.58em}
+ .smith .forgeNote{grid-column:1/-1;font-size:.94em;max-width:none;text-align:center}
+ #testBuild{width:100%;margin:0;padding:.8em .58em}
+ .smith footer .paint{padding:.88em 2em}
+ .smith footer .paint:only-of-type{grid-column:1/-1;width:100%}
+ .forgeStats{font-size:1.21em;row-gap:.5em}
+ .armory footer #workshop{gap:.45em;padding-inline:.82em;font-size:13px}
+ .armory footer .paint{padding-inline:1.3em}
+ .armory footer #workshop .bank{display:none}
+}
+@media(max-width:390px){
+ .mountTabs .installed:after{right:4px;top:4px;width:4px;height:4px}
+ .mountTabs button em{font-size:.75em}
+ .rankRow small{font-size:.77em}
+}
+

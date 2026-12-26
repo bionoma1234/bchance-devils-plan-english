@@ -17,10 +17,11 @@ function vec(){
 // With Vesper as the reference, a narrower scope takes smaller angular steps.
 function calibrateSights(){
  const half=opts.fov*PI/360,ref=Math.tan(guns[0].handle.fov*half);
- for(let g of guns)g.handle.scale=Math.tan(g.handle.fov*half)/ref
+ for(let g of guns)g.handle.scale=Math.tan(g.handle.fov*half)/ref;
+ for(const w of kit)if(w.fit)calibrateFit(w.fit,guns[w.id])
 }
 calibrateSights();
-function lookSpeed(){return lerp(opts.sens,opts.ads*gun().handle.scale,zoom)}
+function lookSpeed(){return lerp(opts.sens,opts.ads*(action().fit?.scale??gun().handle.scale),zoom)}
 function updateSight(dt,h){
  // When aim is held, bring the weapon up as the support hand
  // finishes reseating. Keep the trigger on the real action clock.
@@ -32,7 +33,7 @@ function updateSight(dt,h){
   P.sightVelocity=0
  }
  if(zoom===target)return;
- const k=target?h.raise*(siege?(1+.12*siege.ranks[11])*drawFactor(action()):1):58,x=zoom-target,b=P.sightVelocity+k*x,s=Math.exp(-k*dt);
+ const k=target?h.raise*(siege?1+.12*siege.ranks[11]:1)*(action().fit?.aim||1):58,x=zoom-target,b=P.sightVelocity+k*x,s=Math.exp(-k*dt);
  zoom=target+(x+b*dt)*s;P.sightVelocity=(P.sightVelocity-k*b*dt)*s;
  if(abs(zoom-target)<.0001){zoom=target;P.sightVelocity=0}
 }
@@ -50,9 +51,9 @@ function resetKick(){
  P.lift=P.side=P.liftStart=P.sideStart=P.rise=P.drift=0;P.recoil=null
 }
 function recoil(a,g,step){
- const brace=siege?(siege.buffs[6]>0?0:(1-.1*siege.ranks[6])*(a.fit.rail===1?.72:1)):1;
+ const brace=(siege?(siege.buffs[6]>0?0:1-.1*siege.ranks[6]):1)*(a.fit?.kick||1);
  const h=g.handle,pt=h.path[step],size=h.gain*lerp(1,h.brace,zoom)*brace;
- const y=pt[1]*size,x=pt[0]*size;
+ const y=pt[1]*size,x=pt[0]*size*(a.fit?.lateral||1);
  P.recoil=h;
  P.lift+=y;P.side+=x;P.liftStart+=y;P.sideStart+=x;
  // The sight starts its travel after firing. Catch up the fraction of
@@ -68,7 +69,7 @@ function recoil(a,g,step){
 }
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const currentMod=()=>action().mod;
-const wpn=(id,mod=0)=>({id,mod,ammo:guns[id].cap,stock:guns[id].stock,cool:0,age:3,burst:0,pattern:0});
+const wpn=(id,mod=0)=>({id,mod,ammo:guns[id].cap,stock:guns[id].stock,cool:0,age:3,burst:0,pattern:0,sequence:0,nextPulse:0});
 function announce(s,t=1.75){banner=s;bannerTime=t}
 function message(s,d=1.36){pop=s;popTime=d}
 function clearEffects(){shots=[];numbers=[];splinters=[];traces=[];flashes=[];power.length=0;scars.length=0;enemies.length=0;
@@ -81,13 +82,13 @@ function spawn(type,x,z,target=false){
 const targets=[[-4.06,1.26,0],[0,2.6,0],[4.1,1.26,0],[-3.63,-8.2,1],[3.55,-9.4,2],[8.73,4.2,0]];
 const doors=[[0,-15.7],[-5.4,-14.4],[6.6,-15.64],[10,-6.1],[-10,-7.4],[10.8,1.7],[-10.4,2.8],[8.6,14.2],[-8.9,14.3],[0,15.7]];
 function start(pr,br=false,drop=0,checkpoint=null,loan=null){
- siege=pr||br?null:freshSiege();
+ siege=pr||br?null:freshSiege();rangeStock=false;rangeLoan=pr?loan:null;
  royale=br;equipWorld(br);
  practice=pr;time=clock=wave=score=kills=shotCount=critical=connections=streak=roundEnd=next=0;damageMult=speedMult=rateMult=loadMult=1;
  P={sprint:0,land:0,x:0,z:11.4,h:0,vy:0,pitch:0,yaw:0,rise:0,drift:0,sight:0,sightVelocity:0,turnX:0,turnY:0,recoil:null,hp:100,max:100,cd:0,dash:0,mx:0,mz:0,inv:0,vx:0,vz:0};
- kit=pr?guns.map(g=>wpn(g.id,opts.mods[0])):opts.slots.map((id,j)=>wpn(id,opts.mods[j]));
+ kit=pr?guns.map(g=>wpn(g.id,opts.mods[g.id===opts.slots[1]?1:0])):opts.slots.map((id,j)=>wpn(id,opts.mods[j]));
  slot=pr?opts.slots[0]:0;resetKick();clearEffects();if(br){startRoyale(drop);play();return}
- if(pr){setupProps();queue=[];targets.forEach(([x,z,j],k)=>{spawn(j,x,z,true);enemies[k].anchor=x;enemies[k].rail=k===3?1.37:k===4?.84:0});announce('Firing range',1.7)}
+ if(pr){for(const a of kit)a.tests=[{hits:0,shots:0},{hits:0,shots:0}];syncFittings(true);setupProps();queue=[];targets.forEach(([x,z,j],k)=>{spawn(j,x,z,true);enemies[k].anchor=x;enemies[k].rail=k===3?1.37:k===4?.84:0});announce('Firing range',1.7)}
  else{if(checkpoint)restoreSiege(checkpoint);else siege.loan=validLoan(loan,1,opts.slots);newWave(!!checkpoint)}
  play()
 }
@@ -98,11 +99,37 @@ const SIEGE_MAX=50,SIEGE_KEY='deadAtDawnSiege1';
 // separate from checkpointed blessings, one-wave loans and timed relics.
 const FORGE_KEY='deadAtDawnForge1',rankCosts=[2,4,6,8,10],grade=['Stock','I','II','III','IV','V'];
 const sockets={
+ muzzle:[
+  ['Factory','Standard report',0],
+  ['Suppressor','Quieter shots, dim flash · −8% recoil, −6% aim speed',0],
+  ['Compensator','−22% recoil · +8% spread',0]
+ ],
+ mag:[
+  ['Standard','Factory capacity',0],
+  ['Extended mag','+33% capacity · −10% reload speed, −5% aim speed',0],
+  ['Fast loader','+25% reload speed · −4% draw speed',0]
+ ],
+ grip:[
+  ['Standard','Original fore-end',0],
+  ['Vertical grip','−18% recoil · −7% aim speed',0],
+  ['Angled grip','+10% aim speed · −18% spread',0]
+ ],
+ stock:[
+  ['Standard','Original shoulder support',0],
+  ['Skeletal stock','+20% draw, +13% ADS movement · +10% recoil',0],
+  ['Padded stock','−16% recoil · −8% draw and ADS movement',0]
+ ],
+ optic:[
+  ['Native','Original sight',0],
+  ['Reflex','1.25× red dot · +12% aim speed',0],
+  ['Holographic','1.6× ring and dot · −10% spread',0],
+  ['Marksman','2.5× scope · −16% aim speed',0]
+ ],
  rail:[
   ['Standard','Original handling',0],
   ['Stabilizer','28% less recoil',0],
   ['Quickdraw','25% faster aim and draw',0],
-  ['Focus sight','−28% spread, +15% headshot damage',1]
+  ['Focus rail','−28% spread, +15% headshot damage',1]
  ],
  core:[
   ['Empty','No elemental pulse',0],
@@ -111,6 +138,7 @@ const sockets={
   ['Frost cell','Slow nearby foes for 2 s · 4 m',4]
  ]
 };
+const fittingKeys=Object.keys(sockets);
 const masterwork=[
  ['Drumbeat','Every fifth shot in a magazine deals 50% more damage.'],
  ['Mercy','Headshots restore 3 HP.'],
@@ -130,8 +158,8 @@ function readForge(){
  if(data?.v!==1)data={};
  const weapons=guns.map((_,i)=>{
   const a=data.weapons?.[i],rank=forgeInt(a?.rank,5),fit={rank};
-  for(const key of ['rail','core']){
-   const val=forgeInt(a?.[key],3);
+  for(const key of fittingKeys){
+   const val=forgeInt(a?.[key],sockets[key].length-1);
    fit[key]=sockets[key][val][2]<=rank?val:0
   }
   return fit
@@ -166,12 +194,15 @@ function resumeId(c){
 function upgradeWeapon(id){
  const f=Number.isInteger(id)&&forge.weapons[id];
  if(!f||f.rank>=5||forge.embers<rankCosts[f.rank])return false;
- forge.embers-=rankCosts[f.rank++];syncFittings();saveForge();return true
+ forge.embers-=rankCosts[f.rank++];
+ if(practice&&kit[id]?.tests)kit[id].tests[0]={hits:0,shots:0};
+ syncFittings();saveForge();return true
 }
 function fitWeapon(id,key,value){
  const f=Number.isInteger(id)&&forge.weapons[id];
- if(!f||!['rail','core'].includes(key)||!Number.isInteger(value)||!sockets[key][value]||sockets[key][value][2]>f.rank)return false;
+ if(!f||!fittingKeys.includes(key)||!Number.isInteger(value)||!sockets[key][value]||sockets[key][value][2]>f.rank)return false;
  f[key]=value;
+ if(practice&&kit[id]?.tests)kit[id].tests[0]={hits:0,shots:0};
  if(key==='core'&&siege?.loan?.id===id&&state!=='forge')setLoan(null);
  syncFittings();saveForge();return true
 }
@@ -193,26 +224,95 @@ function validLoan(loan,n,ids){
  return loan&&loan.wave===n&&loan.core===trialCore(n)&&ids.includes(loan.id)?
   {id:loan.id,core:loan.core,wave:n}:null
 }
-function fittingsFor(id,loan){
- const f=forge.weapons[id];
- return {rank:f.rank,rail:f.rail,core:loan?.id===id?loan.core:f.core}
+let rangeStock=false,rangeLoan=null;
+const extendedCapacity=g=>g.cap+Math.ceil(g.cap/3);
+const weaponCap=(a=action())=>a.fit?.capacity??guns[a.id].cap;
+const weaponZoom=(g=gun(),a=action())=>a.fit?.zoom??g.handle.fov;
+const opticPower=[0,1.25,1.6,2.5];
+function calibrateFit(f,g){
+ const half=opts.fov*PI/360,t=Math.tan(half);
+ f.zoom=f.optic?Math.atan(t/opticPower[f.optic])/half:g.handle.fov;
+ f.scale=f.optic?Math.tan(f.zoom*half)/Math.tan(guns[0].handle.fov*half):g.handle.scale
 }
-function syncFittings(){
- if(!siege)return;
- for(const a of kit)a.fit=fittingsFor(a.id,siege.loan?.wave===wave?siege.loan:null)
+// Compile once when the build changes. Keep the base stats shared by Royale
+// and the range's factory comparison immutable.
+function fittingsFor(id,loan){
+ const f={...forge.weapons[id]},g=guns[id];
+ if(loan?.id===id)f.core=loan.core;
+ const {mag,rail,grip,stock,muzzle,optic}=f,quick=rail===2?1.25:1;
+ f.capacity=mag===1?extendedCapacity(g):g.cap;
+ f.aim=quick*(muzzle===1?.94:1)*(mag===1?.95:1)*(grip===1?.93:grip===2?1.1:1)*(optic===1?1.12:optic===3?.84:1);
+ f.draw=quick*(mag===2?.96:1)*(stock===1?1.2:stock===2?.92:1);
+ f.speed=stock===1?1.13:stock===2?.92:1;
+ f.kick=(rail===1?.72:1)*(muzzle===1?.92:muzzle===2?.78:1)*(grip===1?.82:1)*(stock===1?1.1:stock===2?.84:1);
+ f.spread=(rail===3?.72:1)*(muzzle===2?1.08:1)*(grip===2?.82:1)*(optic===2?.9:1);
+ // Single-projectile guns already have a true center shot. Apply
+ // grouping changes to lateral kick there, keeping every sight zeroed.
+ f.lateral=g.pellets===1&&id!==4?f.spread:1;
+ f.reload=rankReload(f)*(mag===1?.90:mag===2?1.25:1);
+ calibrateFit(f,g);
+ return f
+}
+function syncFittings(fill=false){
+ if(!siege&&!practice)return;
+ const loan=practice?rangeLoan:siege.loan?.wave===wave?siege.loan:null;
+ for(const a of kit){
+  const before=a.fit;
+  a.fit=practice&&rangeStock?null:fittingsFor(a.id,loan);
+  const cap=weaponCap(a);
+  if(before&&before.mag!==a.fit?.mag){
+   if(reload?.id===a.id)reload=null;
+   if(swapping?.previous?.id===a.id)swapping.previous=null
+  }
+  if(fill||practice&&before?.mag!==a.fit?.mag)a.ammo=cap;
+  // In a live run, shrinking a magazine returns every round, even
+  // when the reserve was full. Fitting a larger one requires a reload.
+  if(a.ammo>cap){a.stock+=a.ammo-cap;a.ammo=cap}
+ }
+}
+// A test visit has its own simulation. Preserve live references (including
+// projectiles, targets, cooldowns and the reload clock) without saving a wave.
+function suspendSiege(){
+ const lists=[enemies,crates,power,scars],contents=lists.map(list=>list.slice());
+ const saved=[P,kit,slot,practice,royale,siege,shots,numbers,splinters,traces,flashes,reload,swapping,
+  cinema,clock,wave,queue,next,roundEnd,score,kills,shotCount,connections,critical,time,pop,popTime,hitTime,hitColor,
+  hitType,lastKO,streak,hitDmg,shotKick,flash,banner,bannerTime,shake,wound,hurtDir,zoom,inspect,swayX,swayY,
+  moveSpeed,stride,autodelay,damageMult,speedMult,rateMult,loadMult,globalId];
+ return ()=>{
+  [P,kit,slot,practice,royale,siege,shots,numbers,splinters,traces,flashes,reload,swapping,
+   cinema,clock,wave,queue,next,roundEnd,score,kills,shotCount,connections,critical,time,pop,popTime,hitTime,hitColor,
+   hitType,lastKO,streak,hitDmg,shotKick,flash,banner,bannerTime,shake,wound,hurtDir,zoom,inspect,swayX,swayY,
+   moveSpeed,stride,autodelay,damageMult,speedMult,rateMult,loadMult,globalId]=saved;
+  lists.forEach((list,i)=>list.splice(0,list.length,...contents[i]));
+  syncFittings()
+ }
+}
+function resetTargets(){
+ for(const e of enemies){
+  e.hp=e.max;e.dead=false;e.hit=e.burn=e.flash=e.slow=e.tick=0;e.appear=max(.15,e.appear)
+ }
+ numbers.length=0;hitTime=0
+}
+function toggleRangeStock(){
+ if(!practice)return;
+ rangeStock=!rangeStock;
+ reload=swapping=null;autodelay=shotKick=flash=inspect=shake=0;cancelTrigger();resetKick();
+ syncFittings(true);resetTargets();
+ for(const a of kit){a.cool=a.burst=a.pattern=a.sequence=a.nextPulse=0;a.age=3}
+ message(rangeStock?'Factory weapon':'Forge build');clack(rangeStock?.9:1.4)
 }
 function activeFittings(id){
  if(forgePreview?.id===id)return forgePreview.fit;
- if(!siege||state!=='play'||!kit.length)return null;
+ if(!(siege||practice)||state!=='play'||!kit.length)return null;
  return action().id===id?action().fit:null
 }
-const drawFactor=w=>w.fit?.rail===2?1.25:1;
+const drawFactor=w=>w.fit?.draw||1;
 const rankPower=f=>1+(f?.rank||0)*.05;
 const rankReload=f=>1+(f?.rank||0)*.03;
 // Resolve triggered effects once after all pellets and penetrations.
 // A nearby target must be alive, visible and out of its spawn animation.
 function weaponPulse(a,g,foe,powerScale){
- const core=a.fit.core,pulse=core&&a.nextPulse<=time,sun=siege.buffs[7]>0;
+ const core=a.fit.core,pulse=core&&a.nextPulse<=time,sun=siege?.buffs[7]>0;
  if(!pulse&&!sun)return;
  const p=point(foe),base=g.dmg*powerScale*sqrt(g.pellets);
  if(pulse){
@@ -306,15 +406,15 @@ function readSiegeSave(){
   let c=JSON.parse(localStorage[SIEGE_KEY]||'null');
   if(!c||c.v!==1||!Number.isInteger(c.nextWave)||c.nextWave<2||c.nextWave>SIEGE_MAX||
    !Array.isArray(c.ranks)||c.ranks.length!==perks.length||c.ranks.some((r,i)=>!Number.isInteger(r)||r<0||r>perks[i][3])||
-   !Array.isArray(c.kit)||c.kit.length!==2||c.kit.some(w=>!w||!Number.isInteger(w.id)||!Number.isInteger(w.mod)||!guns[w.id]||!runes[w.mod]||!Number.isInteger(w.ammo)||w.ammo<0||w.ammo>guns[w.id].cap||
-   !Number.isInteger(w.stock)||w.stock<0||w.stock>guns[w.id].stock)||
+   !Array.isArray(c.kit)||c.kit.length!==2||c.kit.some(w=>!w||!Number.isInteger(w.id)||!Number.isInteger(w.mod)||!guns[w.id]||!runes[w.mod]||!Number.isInteger(w.ammo)||w.ammo<0||w.ammo>(w.mag===1?extendedCapacity(guns[w.id]):guns[w.id].cap)||
+   !Number.isInteger(w.stock)||w.stock<0||w.stock>guns[w.id].stock+extendedCapacity(guns[w.id])-guns[w.id].cap||w.ammo+w.stock>guns[w.id].stock+extendedCapacity(guns[w.id]))||
    ![c.score,c.hp,c.kills,c.critical,c.shotCount,c.connections,c.rerolls,c.major,c.elite,c.elapsed].every(n=>Number.isFinite(n)&&n>=0))return null;
   return c
  }catch{return null}
 }
 function saveSiege(){
  const c={v:1,runId:siege.runId,loan:siege.loan,nextWave:wave,score,kills,critical,shotCount,connections,hp:P.hp,elapsed:time,slot,
-  kit:kit.map(w=>({id:w.id,stock:w.stock,ammo:w.ammo,mod:w.mod})),ranks:siege.ranks,
+  kit:kit.map(w=>({id:w.id,stock:w.stock,ammo:w.ammo,mod:w.mod,mag:w.fit.mag})),ranks:siege.ranks,
   rerolls:siege.rerolls,major:siege.major,elite:siege.elite};
  try{localStorage[SIEGE_KEY]=JSON.stringify(c);siege.saved=true}catch{siege.saved=false}
 }
@@ -375,11 +475,11 @@ function newWave(resuming=false){
  Object.assign(siege,{nav:pathGrid(),boss:null,fallen:0,limit:min(11,4+Math.ceil(wave/5)+floor(wave/18)),tip:plan.hint,
    ice:0,ward:10*r[7],revive:!!r[15],heal:0,cleared:wave-1});
  siege.buffs.fill(0);siege.pulse=siege.earned=0;siege.hazards.length=0;refreshSiegeStats();
- siege.loan=validLoan(siege.loan,wave,kit.map(a=>a.id));syncFittings();
+ siege.loan=validLoan(siege.loan,wave,kit.map(a=>a.id));syncFittings(wave===1&&!resuming);
  if(wave>1&&!resuming){
   for(let w of kit){
-   let g=guns[w.id];w.stock=min(g.stock,w.stock+Math.ceil(g.stock*(.36+r[13]*.15)));
-   let add=min(g.cap-w.ammo,w.stock);w.ammo+=add;w.stock-=add
+   let g=guns[w.id];w.stock=max(w.stock,min(g.stock,w.stock+Math.ceil(g.stock*(.36+r[13]*.15))));
+   let add=min(weaponCap(w)-w.ammo,w.stock);w.ammo+=add;w.stock-=add
   }
   P.hp=min(P.max,P.hp+24);
   if((wave-1)%10===0){P.hp=P.max;siege.rerolls=min(4,siege.rerolls+1)}
@@ -411,13 +511,13 @@ function releaseEnemy(first=-1){
 
 function requestSwap(k){
  if(state!=='play'||swapping||k===slot||k<0||k>=kit.length)return;
- action().burst=0;swapping={t:0,k,previous:reload,inspection:inspect,d:guns[kit[k].id].handle.draw/(siege?(1+.12*siege.ranks[11])*drawFactor(kit[k]):1)};reload=null;autodelay=0;inspect=0;cancelTrigger();mixFX.handle('stow')
+ action().burst=0;swapping={t:0,k,previous:reload,inspection:inspect,d:guns[kit[k].id].handle.draw/((siege?1+.12*siege.ranks[11]:1)*drawFactor(kit[k]))};reload=null;autodelay=0;inspect=0;cancelTrigger();mixFX.handle('stow')
 }
 function requestReload(auto=false){
  if(state!=='play'||swapping||reload)return;
- let a=action(),g=gun();if(a.ammo>=g.cap){if(!auto&&!aim){inspect=1.08;mixFX.handle('check')};return}
+ let a=action(),g=gun();if(a.ammo>=weaponCap(a)){if(!auto&&!aim){inspect=1.08;mixFX.handle('check')};return}
  if(!practice&&a.stock<=0){message('Out of ammo  ·  Switch weapons');clack(2);return}
- cancelTrigger();inspect=0;autodelay=0;a.burst=0;reload={t:0,d:g.reload/(loadMult*rankReload(a.fit)),id:g.id,old:a.ammo,stage:0};mixFX.reloadStage(g,0)
+ cancelTrigger();inspect=0;autodelay=0;a.burst=0;reload={t:0,d:g.reload/(loadMult*(a.fit?.reload||1)),id:g.id,old:a.ammo,stage:0};mixFX.reloadStage(g,0)
 }
 // Resolve a ready trigger on the input edge, before the next frame. Queue
 // a single near-ready tap for 95 ms without speeding up the weapon.
@@ -450,8 +550,8 @@ function armsTick(dt){
  if(reload){
  let r=reload;r.t+=dt/r.d;
  if(r.stage===0&&r.t>.24){r.stage++;mixFX.reloadStage(g,1);
- if(g.pellets>1)for(let k=0;k<g.cap-r.old;k++)eject(k%2?1:-1,true)}
- if(r.stage===1&&r.t>.51){r.stage++;let n=practice?g.cap-a.ammo:min(g.cap-a.ammo,a.stock);a.ammo+=n;if(siege)a.sequence=0;if(!practice)a.stock-=n;mixFX.reloadStage(g,2)}
+ if(g.pellets>1)for(let k=0;k<weaponCap(a)-r.old;k++)eject(k%2?1:-1,true)}
+ if(r.stage===1&&r.t>.51){r.stage++;let n=practice?weaponCap(a)-a.ammo:min(weaponCap(a)-a.ammo,a.stock);a.ammo+=n;a.sequence=0;if(!practice)a.stock-=n;mixFX.reloadStage(g,2)}
  if(r.stage===2&&r.t>.746){r.stage++;mixFX.reloadStage(g,3)}
  if(r.stage===3&&r.t>.89){r.stage++;mixFX.reloadStage(g,4)}
  if(r.t<1)return;reload=null;a.pattern=0
@@ -461,7 +561,7 @@ function armsTick(dt){
  autodelay-=dt;
  if(autodelay<=0&&opts.autos&&(a.stock||practice))requestReload(true);
  else if(pressed){clack(1.9);message(a.stock||practice?'Reload':'Empty  ·  Swap weapons')}
- if(!practice&&!kit.some(w=>w.ammo+w.stock>0)){if(autodelay< -1.45){a.stock=g.cap;autodelay=0;message('Emergency ammunition');requestReload(true)}}
+ if(!practice&&!kit.some(w=>w.ammo+w.stock>0)){if(autodelay< -1.45){a.stock=weaponCap(a);autodelay=0;message('Emergency ammunition');requestReload(true)}}
  cancelTrigger();return
  }
  if(royale&&BR.heal>0&&!pressed)return;
@@ -535,7 +635,7 @@ function hurt(e,n,crit=false,mod=-1,v=null){
  }
  let actual=Math.ceil(n);e.hp-=actual;e.hit=.096;e.flash=.073;
  if(v){e.dx+=v[0]*actual*.046/e.s;e.dz+=v[2]*actual*.046/e.s}
- if(mod===0){if(!siege||e.burn<=0)e.tick=.38;e.burn=1.7}
+ if(mod===0){if(royale||e.burn<=0)e.tick=.38;e.burn=1.7}
  if(mod===1)e.slow=max(e.slow,2);
  floatNum(e,actual,crit);hitTime=.175;hitType=crit?'head':'hit';hitDmg=actual;
  if(e.hp>0)return;
@@ -594,22 +694,22 @@ function fireGun(){
  const a=action(),g=gun(),h=g.handle,o=eye(),dir=vec(),yaw=viewYaw(),pitch=viewPitch();
  const fit=a.fit,master=fit?.rank===5,volley=siege&&siege.buffs[5]>0;
  const precision=fit?.rail===3,steady=siege&&siege.buffs[6]>0;
- const count=g.pellets,wide=count>1,spread=g.spread*(precision?.72:1)*(steady?.45:1)*lerp(1,wide?.72:0,zoom)*(1+moveSpeed*.32+shotKick);
- let step=wide?(volley?a.sequence%g.cap:g.cap-a.ammo):a.age>h.reset?0:a.pattern;
+ const cap=weaponCap(a),count=g.pellets,wide=count>1,spread=g.spread*(fit?.spread||1)*(steady?.45:1)*lerp(1,wide?.72:0,zoom)*(1+moveSpeed*.32+shotKick);
+ let step=wide?(volley?a.sequence%cap:cap-a.ammo):a.age>h.reset?0:a.pattern;
  if(g.mode==='burst')step=2-a.burst;
  step%=h.path.length;a.pattern=(step+1)%h.path.length;
  let connected=false,crit=false,firstHit=null;
- let shotPower=damageMult*rankPower(fit)*(siege&&!a.sequence&&a.ammo===g.cap?1+.25*siege.ranks[14]:1);
+ let shotPower=damageMult*rankPower(fit)*(siege&&!a.sequence&&a.ammo===cap?1+.25*siege.ranks[14]:1);
  if(master){
   if(g.id===0&&a.sequence%5===4)shotPower*=1.5;
-  if(g.id===4&&a.ammo<=g.cap*.5)shotPower*=1.2;
+  if(g.id===4&&a.ammo<=cap*.5)shotPower*=1.2;
   if(g.id===7&&!a.burst)shotPower*=1.35;
   if(g.id===9&&a.ammo===1)shotPower*=1.3
  }
  const start=at(M(...o,pitch,-yaw),lerp(.162,0,zoom),-.197,-1.34);
  const right=wide||g.id===4&&spread>0?[cos(yaw),0,sin(yaw)]:null,up=right&&cross(right,dir);
  const group=wide?g.groups[step]:null,through=g.mode==='pierce'||g.mode==='bolt';
- a.age=0;if(siege)a.sequence++;if(!volley)a.ammo--;shotCount++;flash=.094;boom(g);if(count===1&&g.id!==3&&g.id!==8)eject(g.id===7?-1:1);
+ a.age=0;a.sequence++;if(!volley)a.ammo--;shotCount++;flash=.094;boom(g);if(count===1&&g.id!==3&&g.id!==8)eject(g.id===7?-1:1);
  for(let l=0;l<count;l++){
  let v=dir;
  if(l||g.id===4&&spread>0&&step>0){
@@ -672,10 +772,13 @@ function fireGun(){
  if(g.id===3)trace(start,p,false,.135);
  else if(l<4)trace(start,p,g.id===8,g.id===8?.116:.061)
  }
- if(firstHit&&siege){
+ if(firstHit&&fit){
   if(master&&crit&&g.id===1)P.hp=min(P.max,P.hp+3);
-  if(master&&crit&&g.id===3)a.stock=min(g.stock,a.stock+1);
-  if(fit.core||siege.buffs[7]>0)weaponPulse(a,g,firstHit,shotPower)
+  if(master&&crit&&g.id===3)a.stock=max(a.stock,min(g.stock,a.stock+1));
+  if(fit.core||siege?.buffs[7]>0)weaponPulse(a,g,firstHit,shotPower)
+ }
+ if(practice){
+  const sample=a.tests[+rangeStock];sample.shots++;if(connected)sample.hits++
  }
  if(connected){connections++;hitSnd(crit);if(royale&&crit)BR.headflash=.18}
  recoil(a,g,step)
@@ -714,7 +817,7 @@ function playerTick(dt){
  // the sights, even when the player keeps holding Shift.
  let run=keys.ShiftLeft||keys.ShiftRight||touchMode&&hypot(...joy)>.94;
  let sprinting=run&&!aim&&!pressed&&!mouse&&!reload&&!swapping&&!inspect&&!action().burst&&action().age>.17;
- let speed=(royale&&BR.heal>0?.58:1)*(run&&!aim?7.32:5.27)*speedMult*lerp(1,h.strafe,zoom);
+ let speed=(royale&&BR.heal>0?.58:1)*(run&&!aim?7.32:5.27)*speedMult*lerp(1,h.strafe*(action().fit?.speed||1),zoom);
  P.sprint=lerp(P.sprint,sprinting?span(moveSpeed,.24,.98):0,1-Math.exp(-dt*(sprinting?13:36)));
  P.land*=Math.exp(-dt*16);
  P.vx=lerp(P.vx,(x*cos(P.yaw)+z*sin(P.yaw))*speed/d,1-Math.exp(-dt*20));
@@ -733,7 +836,7 @@ function playerTick(dt){
  if(squareD(a,P)>=reach*reach)continue;
  if(siege&&a.boon!=null){gainBoon(a.boon);power.splice(i,1);continue}
  if(royale&&a.type>=2){if(collectSupply(a))power.splice(i,1);continue}if(a.type){if(P.hp>=P.max)continue;P.hp=min(P.max,P.hp+27);message('+27 health')}
- else{for(let w of kit)w.stock=min(guns[w.id].stock,w.stock+2*guns[w.id].cap);message(practice?'Unlimited reserves':'Ammunition collected')}
+ else{for(let w of kit)w.stock=max(w.stock,min(guns[w.id].stock,w.stock+2*weaponCap(w)));message(practice?'Unlimited reserves':'Ammunition collected')}
  power.splice(i,1);clack(1.6)
  }
 }
