@@ -136,7 +136,7 @@ nav button:not(.paint) svg{width:1.04em;height:1.04em}
 .choices button{font-size:clamp(13px,1.8vh,19px);text-transform:none;letter-spacing:.01em;min-height:5vh;font-family:var(--small);font-weight:700}
 #deploy{font-size:clamp(14px,2.4vh,28px);padding:1em .35em}
 #situation{min-height:3em}.briefing .hint{text-align:center;color:#ffe8c5}
-#touch #theal,#touch #tlure{width:45px;height:45px;bottom:45vh;left:6vw}
+#touch #theal,#touch #tlure{width:48px;height:48px;font-size:11px;bottom:45vh;left:6vw}
 #touch #tlure{left:calc(6vw + 51px)}
 #touch #tmap{left:2vw;top:2vh;width:clamp(90px,18vw,220px);height:clamp(90px,19vh,230px);opacity:0;border-radius:0}
 @media(max-aspect-ratio:13/10){#home{width:42%;left:3.5%}nav button{font-size:2.3vw}nav .paint{font-size:2.37vw}.board{width:93vw}}
@@ -147,7 +147,7 @@ nav button:not(.paint) svg{width:1.04em;height:1.04em}
 nav button{font-size:clamp(15px,2vh,24px);height:4.85vh}nav .paint{height:7.5vh;font-size:clamp(16px,2.44vh,26px)}
 #utility{top:2.2vh;gap:7px}#record{left:6%;bottom:3%;font-size:12px}
 .board{width:min(87vw,57vh);display:flex;flex-direction:column;gap:1.5vh}.plan{width:min(55vw,29vh)}.briefing{gap:1vh;text-align:center}.briefing h1{font-size:3.72vh;text-align:center}.briefing h3{display:none}.briefing p{font-size:clamp(13px,1.8vh,18px);line-height:1.33}.choices button{min-height:4.2vh}
-#panel.dropPanel{padding:2vh 0}.briefing .hint{letter-spacing:0;font-size:11px}
+#panel.dropPanel{padding:2vh 0}.briefing .hint{letter-spacing:0;font-size:11px}#deploy{font-size:clamp(13px,4.5vw,20px)}
 .choices{gap:4px}#situation{min-height:2.8em;font-size:13px}.score{gap:10px;flex-wrap:wrap;justify-content:center}
 .settings .sheet{width:89vw}.settings .controls{gap:1vh .64em}.controls span{font-size:12px}#touch #theal,#touch #tlure{bottom:16vh}
 }

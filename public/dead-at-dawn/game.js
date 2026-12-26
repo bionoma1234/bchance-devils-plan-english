@@ -226,6 +226,7 @@ function dash(){
 }
 function playerTick(dt){
  let x=Number(!!keys.KeyD)-Number(!!keys.KeyA)+joy[0],z=Number(!!keys.KeyW)-Number(!!keys.KeyS)-joy[1],d=max(1,hypot(x,z));
+ if(edgeTurn)P.yaw+=edgeTurn*dt*2.53*(1-zoom*.46);
  if(keys.ArrowRight||keys.ArrowLeft)P.yaw+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*dt*2.16*(1-.5*zoom);
  if(keys.ArrowUp||keys.ArrowDown)P.pitch=clamp(P.pitch+((keys.ArrowUp?1:0)-(keys.ArrowDown?1:0))*dt*1.46,-1.37,1.37);
  let speed=(royale&&BR.heal>0?.58:1)*(keys.ShiftLeft||keys.ShiftRight?7.32:5.27)*speedMult*(1-zoom*.448);

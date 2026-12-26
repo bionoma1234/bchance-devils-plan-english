@@ -146,7 +146,7 @@ function drawHud(){
  if(W<600)pad=25;
  if(royale)fieldHud(sc,m,bottom,pad);else if(practice){
  label('FIRING RANGE',m,pad,18*sc,cream,'left','serif');
- label(kills+'  KILLS',W-m,pad,16*sc,goldUI,'right')
+ label(kills+(kills===1?'  KILL':'  KILLS'),W-m,pad,16*sc,goldUI,'right')
  }else{
  label('WAVE  '+wave+' / 5',m,pad,21*sc,cream,'left','serif');
  label(enemies.filter(e=>!e.dead).length+queue.length+' LEFT',m,pad+24*sc,14*sc,goldUI,'left');

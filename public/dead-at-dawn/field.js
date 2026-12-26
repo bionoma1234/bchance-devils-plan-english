@@ -100,12 +100,13 @@ function fieldHud(sc,m,bottom,pad){
  strokePath([cen-5,pad-21,cen+5,pad-21,cen,pad-16],verm,0,true,true);
  }
  label(b.alive+'  ALIVE',W-m,pad,24*sc,cream,'right','serif');
- label(b.frags+'  RIVALS   /   '+b.zeds+'  INFECTED',W-m,pad+24*sc,max(11,13*sc),goldUI,'right');
+ label(b.frags+(b.frags===1?'  RIVAL   /   ':'  RIVALS   /   ')+b.zeds+'  INFECTED',W-m,pad+24*sc,max(11,13*sc),goldUI,'right');
  if(!narrow)label(score.toLocaleString('en-US')+'   PTS',W-m,pad+45*sc,14*sc,cream,'right');
  if(W>740)b.feed.forEach((f,j)=>{if(f.until>time)label(f.text,W-m,pad+(91+j*21)*sc,14*sc,f.text.startsWith('You')?goldUI:'#ffded1','right')});
  let w=min(W*.32,201*sc);
  ctx.fillStyle='#152335';ctx.fillRect(m,bottom-23*sc,w,5*sc);ctx.fillStyle='#87dfff';ctx.fillRect(m,bottom-23*sc,P.armor*w/100,5*sc);
  label('◇ '+P.armor,m+w,bottom-41*sc,16*sc,'#92eaff','right');
+ if(touchMode){let h='Med '+P.kits,k='Siren '+P.bombs;if($('#theal').textContent!==h)$('#theal').textContent=h;if($('#tlure').textContent!==k)$('#tlure').textContent=k}
  if(!touchMode)label('H   MED  '+P.kits+'     G   SIREN  '+P.bombs,m,bottom-72*sc,14*sc,cream,'left');
  if(!touchMode&&W>800)label(time<12?'M   MAP     /     F   DASH     /     Q   SWAP     /     R   RELOAD':'M   MAP     /     Q   '+guns[kit[1-slot].id].name.toUpperCase()+'     /     ESC   PAUSE',cen,bottom,13*sc,cream);
  let status=b.heal?'HEALING   '+b.heal.toFixed(1):b.boost>time?'OVERDRIVE   '+Math.ceil(b.boost-time):b.scan>time?'SCAN   '+Math.ceil(b.scan-time):b.parts?'DAMAGE   +'+b.parts*12+'%':'';
