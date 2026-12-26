@@ -295,7 +295,126 @@ function buildGun(g){
    body.box(x,sight-.028,b+.021,.011,.009,.004,gold,1)
   }
  }
- return {rest:M(...aux),rounds:cartridgeStrip(i,feed),sight,body:body.bake(),front:front.bake(),mag:mag.bake(),mech:mech.bake(),extra:extra.bake(),origin,aux,feed,length,grip,handTarget,shot}
+ return {rest:M(...aux),rounds:cartridgeStrip(i,feed),sight,body:body.bake(),front:front.bake(),mag:mag.bake(),mech:mech.bake(),extra:extra.bake(),origin,aux,feed,length,grip,handTarget,shot,
+  mounts:fittingMounts(i,small,shot,sight)}
+}
+// Siege hardware. Mounts are fixed to each receiver, clear of the feed
+// and independent of the barrel hinge, drum, slide and reload animation.
+// Seven shared static meshes cover every combination on all ten guns.
+const fittingMeshes=[];
+function fittingMounts(i,small,shot,sight){
+ const x=shot?1.48:small?1.08:1,sz=small?.65:shot?.87:1;
+ const rear=small?.034:shot?.094:.111;
+ const radius=i===2?.084:i===8?.091:.075;
+ const z=[.064,-.044,.123,.088,.006,.089,.151,-.018,-.154,.151][i];
+ const glass=i===0||i===2||i===7||i===8;
+ // The tall optics on Vesper and Vigil have room for a high socket.
+ // Clamp the cell to their riser, away from the moving drum and bolt.
+ const high=i===0||i===7;
+ return {
+  rail:M(0,shot?.078:.057,rear,0,0,0,x,small?.82:1,sz),
+  core:high?M(-.08,.148,.065,0,0,0,.84):M(-.127-(x-1)*.087,shot?-.011:-.022,rear+.009,0,0,0,small?.84:1,small?.84:1,sz),
+  lens:M(0,sight,z,0,0,0,radius/.075,radius/.075,1),glass
+ }
+}
+function forgeRail(id){
+ const m=new Mesh();
+ for(let side of [-1,1]){
+  const x=.111*side;
+  m.bevel(.091*side,0,0,.035,.048,.151,dark,.008);
+  if(id===1){
+   // Split brass counterweight over a steel spring.
+   m.tube([x,0,-.077],[x,0,.087],.019,steel,8,.019,2);
+   for(let j=0;j<5;j++){
+    const z=-.045+j*.018;
+    m.tube([x,0,z],[x,0,z+.009],.026,j===2?light:brass,8,.026,2)
+   }
+   for(let z of [-.069,.066])m.bevel(x,0,z,.068,.064,.039,gold,.015,2);
+   m.tube([x,0,.085],[x,0,.091],.023,coal,8).tube([x,0,.091],[x,0,.094],.015,light,6,.015,2);
+   m.box(x,0,.095,.018,.005,.002,wood)
+  }else{
+   // Swept vanes with an illuminated cutting edge.
+   m.bevel(x,0,-.004,.042,.035,.163,0x175762,.007,2);
+   for(let j=0;j<3;j++){
+    const z=-.057+j*.044,h=.032+j*.009;
+    m.box(x,.013,z,.039,h,.024,0x28b3a2,2,.61);
+    m.box(x,.013+h*.41,z+h*.29,.041,.008,.026,0x82fff4,1,.61)
+   }
+   m.box(x,.001,.079,.027,.013,.005,0x82fff4,1)
+  }
+ }
+ return m.bake()
+}
+function forgeLens(glass){
+ const m=new Mesh(),n=glass?24:8;
+ // A shallow ruby bezel sleeves the existing optic. Open sights get a
+ // freestanding octagonal bridge, with the same unglazed sight line.
+ const p=(k,r,z)=>[sin((k+.5)*T/n)*r,cos((k+.5)*T/n)*r,z];
+ for(let k=0;k<n;k++){
+  let a=p(k,.075,.014),b=p(k+1,.075,.014),c=p(k+1,.09,.014),d=p(k,.09,.014);
+  m.quad(a,b,c,d,0xa11733,2);
+  m.quad(a,b,p(k+1,.075,-.02),p(k,.075,-.02),coal);
+  m.quad(c,d,p(k,.09,-.02),p(k+1,.09,-.02),k%3?0x75152a:gold,2);
+  m.quad(p(k,.075,-.02),p(k+1,.075,-.02),p(k+1,.09,-.02),p(k,.09,-.02),dark)
+ }
+ for(let j=0;j<4;j++){
+  const t=j*PI/2,x=sin(t),y=cos(t);
+  m.box(.079*x,.079*y,.015,.008,.021,.002,light,1,0,0,-t);
+  for(let d of [-1,1]){
+   const a=t+.23*d;
+   m.box(.079*sin(a),.079*cos(a),.015,.004,.009,.002,0xff6970,1,0,0,-a)
+  }
+ }
+ for(let d of [-1,1]){
+  if(!glass)m.tube([.07*d,-.107,-.007],[.068*d,-.042,-.007],.016,dark,6,.014);
+  m.bevel(.09*d,0,-.005,.025,.039,.046,dark,.007);
+  m.box(.09*d,0,.019,.016,.011,.005,0xff4e50,1)
+ }
+ return m.bake()
+}
+function forgeCore(id){
+ const m=new Mesh(),c=[0,0x4384ff,0xff6b22,0x51ffbe][id],ice=[0,0xa6eeff,0xffe58d,0xd6fff1][id];
+ // Recessed glowing cell in a brass socket, readable in profile and ADS.
+ m.bevel(.04,0,0,.05,.071,.128,dark,.014);
+ const shaft=(z,end,r,v,em=0,n=10)=>m.tube([0,0,z],[0,0,end],r,v,n,r,em);
+ shaft(-.075,.059,.033,c,1,id===3?6:10);
+ shaft(-.085,-.058,.047,dark);shaft(-.069,-.061,.049,gold,2);
+ shaft(.052,.078,.048,brass,2);shaft(.065,.071,.05,gold,2);
+ shaft(.078,.082,.041,coal);shaft(.082,.086,.033,c,1);
+ shaft(.086,.088,.027,id===1?0x162253:id===2?0x76201b:0x0a5353);
+ if(id===1){
+  const pt=k=>[.036*cos(T*k/7),.036*sin(T*k/7),-.058+.11*k/21];
+  for(let k=0;k<21;k++)m.tube(pt(k),pt(k+1),.006,k%7===0?ice:gold,5,.006,k%7===0?1:2);
+  m.quad([.011,.022,.089],[-.017,-.003,.089],[.001,-.003,.089],[.007,.006,.089],ice,1);
+  m.tri([.016,.004,.089],[-.006,.004,.089],[-.01,-.022,.089],ice,1)
+ }else if(id===2){
+  for(let k=0;k<6;k++){
+   let x=.033*cos(k*T/6),y=.033*sin(k*T/6);
+   m.tube([x,y,-.06],[x,y,.057],.008,brass,6,.008,2)
+  }
+  shaft(-.006,.005,.04,coal);
+  m.tri([-.014,-.007,.089],[.014,-.007,.089],[.006,.023,.089],ice,1);
+  m.tri([-.014,-.007,.089],[.014,-.007,.089],[0,-.019,.089],ice,1)
+ }else{
+  for(let k=0;k<6;k++){
+   let x=cos(k*T/6),y=sin(k*T/6);
+   m.tube([x*.032,y*.032,.052],[x*.036,y*.036,-.045],.016,k%2?ice:0x279582,5,.001,k%2?1:2)
+  }
+  star(m,0,0,.089,.021,ice)
+ }
+ return m.bake()
+}
+function drawFittings(f,a,m){
+ const h=a.mounts;
+ if(f.rail===3){
+  const index=h.glass?3:4;
+  (fittingMeshes[index]??=forgeLens(h.glass)).draw(mul(m,h.lens))
+ }else if(f.rail===1||f.rail===2){
+  (fittingMeshes[f.rail]??=forgeRail(f.rail)).draw(mul(m,h.rail))
+ }
+ if(f.core>=1&&f.core<=3){
+  (fittingMeshes[4+f.core]??=forgeCore(f.core)).draw(mul(m,h.core))
+ }
 }
 // Loaded cartridges in each rigid magazine share one vertex buffer.
 // Ordering the sockets by feed direction makes every ammo state a prefix.
@@ -411,6 +530,8 @@ function gunPose(i,m,ammo,cycle=1,r=0,held=false,old=ammo,fill=ammo){
  }
  const barrel=shot?mul(m,front):m;
  a.body.draw(m);a.front.draw(barrel);a.mech.draw(mul(m,mech));
+ const fitted=typeof activeFittings==='function'&&activeFittings(i);
+ if(fitted)drawFittings(fitted,a,m);
  if(shot)loadShells(a,barrel,old,fill,r);
  else{
   const mag=M(x,y,z,pitch,yaw,roll),mx=mul(m,mag);

@@ -236,3 +236,129 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
  .altarActions{padding-top:.7vh}
  #touch #jump{left:calc(6vw + 109px);bottom:calc(23vh + 58px)}
 }
+
+/* Weapon Forge */
+#workshop,.bank,.forgeAward,.smith header,.smith footer,.rankRow,.socketLabel,.socket strong,.smithUpgrade span,.mastered{
+ display:flex;align-items:center;justify-content:space-between
+}
+#workshop{justify-content:center;gap:.65em;min-height:42px;color:var(--bone);padding:.57em 1.1em;border:1px solid #ffbe6a75;background:linear-gradient(105deg,#582c1e66,#251d27b8);font-size:clamp(14px,1.94vh,21px)}
+#workshop>.icon,.bank,.smithUpgrade span,.mastered{color:#ffba64}
+.bank{gap:.34em;justify-content:center;font:800 .86em var(--small);font-variant-numeric:tabular-nums}
+.bank svg,.smithUpgrade svg{color:#ff873c;fill:#fa45244d;filter:drop-shadow(0 0 6px #fc64224d);height:1.32em}
+#workshop .bank{border-left:1px solid #ffc76e57;padding-left:.8em}
+#workshop:is(:hover,:focus-visible){color:white;border-color:#ffbe6a;background:#653222a6}
+.siegeMenu #workshop{min-width:min(255px,85vw)}
+.siegeMenu .onLoan{font-size:clamp(11px,1.5vh,16px);letter-spacing:.055em;color:#91eddc}
+.forgeAward{justify-content:center;gap:1.25em;font:700 clamp(12px,1.76vh,20px) var(--small);color:#ffbb70;text-wrap:balance}
+.forgeAward #workshop{min-height:34px;padding:.5em 1em;font-size:inherit;flex:none}
+#panel.altar{gap:clamp(10px,2.05vh,25px)}
+.buildGuns{display:grid;width:min(85vw,640px);gap:.65em}
+.buildGuns div{display:flex;align-items:center;justify-content:space-between;gap:1em;font-size:clamp(13px,1.74vh,20px)}
+.buildGuns b{text-align:left;color:#ffd192}
+.buildGuns span,.boonGuide span{text-align:right;color:#f0dccb}
+.boonGuide b{text-align:left}
+#panel.buildMenu{gap:clamp(11px,1.92vh,22px)}
+#panel.forgeScreen{
+ --edge:#deb47c38;--bright:#ffd397;--type:clamp(13px,min(1.2vw,1.85vh),20px);
+ background:radial-gradient(ellipse at 28% 44%,#542526bf,transparent 52%),linear-gradient(112deg,#0e131ff5,#0a111bf9);
+ padding:3.5vh 5vw;overflow-x:hidden;overscroll-behavior:contain;font-size:var(--type)
+}
+.forgeScreen *{touch-action:pan-y}
+.smith{display:grid;width:min(89vw,151vh,1440px);gap:clamp(12px,2.65vh,32px);padding-block:1px}
+.smith small{font-size:.8em;letter-spacing:.13em}
+.smith header{padding-right:4.6vw}
+.smith h1{text-align:left;font-size:clamp(30px,5.6vmin,72px);margin-top:.15em}
+.smith .bank{font-size:1.06em;font-weight:700}
+.smith .bank b{font:900 1.6em var(--font);color:var(--bone)}
+.workbench{display:grid;grid-template-columns:minmax(0,1.19fr) minmax(0,1fr);gap:min(4vw,56px)}
+.benchMain,.mounts,.socketGroup,#forgeLevel,.socket>span{display:grid}
+.benchMain{grid-template-rows:auto 1fr auto;gap:1.7vh}
+#forgeTabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--edge)}
+#forgeTabs button{flex-direction:column;gap:.2em;padding:.65em;border-bottom:2px solid transparent;font:900 1.19em var(--font);letter-spacing:.03em;color:#d0bdb5}
+#forgeTabs small{font:700 .64em var(--small);color:inherit;letter-spacing:.1em}
+#forgeTabs [aria-pressed=true]{background:linear-gradient(0deg,#ff82442b,transparent);border-color:var(--gold);color:var(--bone)}
+#forgeTabs [aria-pressed=true] small{color:var(--gold)}
+.gunStage{display:grid;align-items:center;position:relative;isolation:isolate;min-width:0;grid-template-rows:1fr auto;overflow:hidden;min-height:0}
+.gunStage:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse,#ff853224,transparent 68%),linear-gradient(90deg,#ffc7780c 1px,transparent 1px) center/8% 100%,linear-gradient(#ffc7780c 1px,transparent 1px) center/100% 15%;mask-image:radial-gradient(ellipse,black 32%,transparent 76%)}
+#forgeModel{width:100%;height:clamp(120px,26vh,340px);object-fit:contain;cursor:grab;touch-action:none;filter:drop-shadow(0 13px 10px #0104099c)}
+#forgeModel:active{cursor:grabbing}
+.forgeStats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;align-items:center;font:900 1.34em var(--font);font-variant-numeric:tabular-nums}
+.forgeStats div+div{border-left:1px solid var(--edge)}
+.forgeStats small{display:block;margin-bottom:.24em;font-size:.61em}
+#forgeLevel{gap:1.2vh}
+.rankRow{gap:1em}
+.rankRow small{letter-spacing:.03em;color:#ecd3b8;text-align:right}
+.gradeBar{display:flex;gap:4px;align-items:center;width:31%;transform:skew(-21deg);margin-left:3px}
+.gradeBar i{flex:1;background:#52424a;height:9px;box-shadow:inset 0 0 1px #ffcd9a}
+.gradeBar i.filled{background:linear-gradient(115deg,#fe843d,#ffcd7a);box-shadow:0 0 12px #ff8c423d}
+.smithUpgrade,.mastered{padding:.85em;gap:1em;justify-content:center;font:900 1.16em var(--font);text-transform:uppercase;letter-spacing:.04em}
+.smithUpgrade{background:linear-gradient(96deg,#9a361d,#ca4020);border:1px solid #ffa444}
+.smithUpgrade span{gap:.25em;border-left:1px solid var(--edge);padding-left:.9em;color:white}
+.smithUpgrade svg{color:#ffe2a7}
+.smithUpgrade:disabled,.mastered{background:#241f28a6;border:1px solid var(--edge);color:#cebfaf;cursor:default;transform:none}
+.mastered{color:#ffd18b}
+.signature,.forgeNote{font:500 .98em/1.35 var(--small);color:#ecdcd1}
+.signature{min-height:2.7em;text-wrap:pretty}
+.signature b{color:var(--bright);text-transform:uppercase;font:900 1.08em var(--font)}
+.mounts{gap:2vh;grid-template-rows:repeat(2,1fr)}
+.socketGroup{grid-template-rows:auto repeat(3,1fr);gap:clamp(4px,.7vh,10px)}
+.socketLabel{font-size:1em;min-height:1.7em}
+.socketLabel span{font-size:.9em;font-weight:600;color:#dbc8ba}
+.socket{--accent:#fac572;display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:1em;text-align:left;color:var(--bone);background:#141c29b5;border:1px solid #ecd1b82e;padding:.86em 1.2em;letter-spacing:0;min-height:3.9em}
+.socket.rail2,.socket.core3{--accent:#80f7db}.socket.rail3{--accent:#ff786a}.socket.core1{--accent:#70c7ff}.socket.core2{--accent:#ff9a52}
+.socket>.icon{color:var(--accent);width:1.88em;height:1.88em;stroke-width:2}
+.socket>span{gap:.28em}
+.socket b{font:900 1.11em/1.03 var(--font);letter-spacing:.02em}
+.socket em{color:#decec2;text-transform:none;font:500 .92em/1.22 var(--small)}
+.socket strong{gap:.2em;font:800 .87em var(--small);color:var(--accent);white-space:nowrap}
+.socket strong .icon{width:1.27em;height:1.27em}
+.socket:disabled{opacity:.64;cursor:default;transform:none}
+.socket:disabled strong{color:#e8d2bd}
+.socket.fitted,.socket:enabled:is(:hover,:focus-visible){border-color:var(--accent);background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 16%,#0d1520),#1a1f29)}
+.socket.fitted{box-shadow:inset 3px 0 var(--accent)}
+.socket.offered{background:#172536;border-style:dashed;border-color:#82b7d884}
+.smith footer{padding-top:1.9vh;border-top:1px solid var(--edge);gap:1.4em}
+.smith footer .paint{font-size:1.18em;padding:.85em 2.9em}
+@media(max-width:870px) and (min-aspect-ratio:1/1){
+ .smith{width:92vw}.workbench{gap:2vw;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+ .socket{padding:.6em;gap:.6em}.socket em{font-size:.88em}
+}
+@media(max-aspect-ratio:1/1),(max-width:610px){
+ #panel.forgeScreen{padding:clamp(16px,3vh,32px) 5vw;font-size:clamp(12px,3.35vw,16px)}
+ .smith{width:min(90vw,550px);gap:clamp(10px,1.65vh,20px)}
+ .smith h1{font-size:clamp(24px,7.2vw,42px)}
+ .smith header{padding-right:41px}
+ .smith .bank{font-size:.9em;gap:.18em;flex-wrap:wrap}
+ .smith .bank b{font-size:1.3em}
+ .smith .bank svg{width:1em}
+ .workbench{grid-template-columns:minmax(0,1fr);gap:1.45vh}
+ .benchMain{gap:1.2vh}#forgeLevel{gap:1vh}
+ #forgeTabs button{padding:.55em}
+ #forgeModel{height:clamp(105px,15vh,185px)}
+ .signature{min-height:0;font-size:1em}
+ .mounts{gap:1.35vh}
+ .socketGroup{gap:4px}
+ .socket{padding:.56em .74em;min-height:3.78em;gap:.64em}
+ .socket em{font-size:.94em}
+ .socket>span{gap:.2em}
+ .socketLabel small,.rankRow small{font-size:.83em}
+ .smithUpgrade,.mastered{padding:.72em}
+ .smith footer{gap:.8em;padding-top:1.4vh}
+ .smith footer .paint{padding:.95em 1.8em}
+ .forgeAward{gap:.72em}
+ .forgeAward #workshop{padding:.45em .65em;gap:.48em}
+ .forgeAward #workshop .bank{padding-left:.45em}
+ .boonGuide{width:min(89vw,400px)}.boonGuide div{font-size:clamp(12px,3.4vw,16px)}
+}
+@media(max-height:560px) and (min-aspect-ratio:1/1){
+ .smith{gap:9px}.smith header{padding-right:44px}
+ .smith h1{font-size:23px}.smith header small{font-size:9px}
+ #forgeModel{height:25vh}.benchMain,#forgeLevel{gap:1.3vh}
+ .socketGroup{gap:3px}.socket{font-size:11px;min-height:31px;padding:.4em .64em}
+ .socket>span{gap:2px}.socketLabel{font-size:11.5px}
+ .rankRow small{font-size:9px}.smithUpgrade{padding:.45em}.signature{font-size:11px}
+ .smith footer{padding-top:1vh}.smith footer .paint{padding:.72em 2.1em}
+ #panel.siegeMenu{gap:1.3vh}.siegeMenu #workshop{min-height:30px;padding:.3em .6em}
+ #panel.altar{gap:1.1vh}.forgeAward #workshop{min-height:24px;padding:.25em .75em}
+}
+

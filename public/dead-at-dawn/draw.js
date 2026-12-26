@@ -101,10 +101,14 @@ function drawDebris(){
  }}}
  if(index){chunkMesh.len=index/10;gl.bindBuffer(gl.ARRAY_BUFFER,chunkMesh.buf);gl.bufferData(gl.ARRAY_BUFFER,b.subarray(0,index),gl.DYNAMIC_DRAW);chunkMesh.draw()}
 }
+// [tracer, flash, radiance] indexed by the weapon's core socket.
+const cellLight=[null,[[.11,.58,1],'#53baff','58,147,255'],
+ [[1,.36,.055],'#ff7a2b','255,91,15'],[[.22,1,.73],'#74ffdc','68,255,178']];
+const forgeNumerals=['','  ·  I','  ·  II','  ·  III','  ·  IV','  ·  V'];
 // The warning rings are real depth-tested geometry, so they stay on
 // the courtyard floor and disappear behind cover. Share the geometry
 // across every active cast and every wave of the siege.
-let siegeRing,sealMesh,gemMeshes;
+let siegeRing,sealMesh,gemMeshes,relicGlow;
 function makeSiegeFX(){
  if(siegeRing)return;
  siegeRing=new Mesh();sealMesh=new Mesh();
@@ -117,6 +121,7 @@ function makeSiegeFX(){
   }
  }
  siegeRing.bake();sealMesh.bake();
+ relicGlow=boons.map(b=>[b[3]>>16&255,b[3]>>8&255,b[3]&255].join(','));
  gemMeshes=boons.map(b=>{
   const m=new Mesh(),c=b[3];
   for(let k=0;k<6;k++){
@@ -171,6 +176,47 @@ function siegeOverlay(E){
   }
  }
 }
+// The newest relic lights up once on collection. Keep the pulse at
+// the edge of the view, away from hit confirmation and sight marks.
+let relicRight=0,relicBottom=0;
+function relicTimers(sc,m,top){
+ let count=0;
+ for(const t of siege.buffs)if(t>0)count++;
+ if(!count){relicRight=relicBottom=0;return}
+ const compact=H<470,step=compact?17:max(18,25*sc);
+ const columns=W>=540&&count>4&&top+step*count>H*.49;
+ const rows=columns?Math.ceil(count*.5):count;
+ const w=max(96,115*sc),size=max(10,12*sc);
+ relicRight=m+(columns?w*2+5:w);relicBottom=top+rows*step;
+ let idx=0;
+ for(let i=0;i<boons.length;i++){
+  const t=siege.buffs[i];if(t<=0)continue;
+  const b=boons[i],x=m+(idx>=rows?w+5:0),y=top+(idx++%rows)*step;
+  const q=clamp(t/(b[4]+2*siege.ranks[10])),pulse=siege.pulseId===i?siege.pulse:0;
+  ctx.fillStyle='#100b18cb';ctx.fillRect(x,y-step*.42,w,step*.84);
+  ctx.fillStyle=b[2];ctx.fillRect(x,y+step*.38,w*q,2*sc);
+  if(pulse>0){
+   ctx.globalAlpha=pulse*.26;
+   ctx.fillRect(x,y-step*.42,w,step*.84);
+   ctx.globalAlpha=pulse;
+   const d=(1-pulse)*step*.43;
+   ctx.lineWidth=1.5;ctx.strokeStyle=b[2];
+   ctx.beginPath();ctx.arc(x+w*q,y+step*.38,d,0,T);ctx.stroke();
+   ctx.globalAlpha=1
+  }
+  label(b[0].toUpperCase(),x+4*sc,y,size,b[2],'left');
+  label(Math.ceil(t)+'s',x+w-4*sc,y,size,t<=2?goldUI:cream,'right')
+ }
+}
+// Reserve room for the timers and touch pause button on smaller screens.
+function statusLabel(text,x,y,size,c,font='sans'){
+ if(siege){
+  const l=(y<relicBottom?relicRight:0)+9,r=W-(touchMode?W*.03+48:9);
+  const half=min((r-l)*.5,text.length*size*.395);
+  x=clamp(x,l+half,r-half);
+  label(text,x,y,size,c,'center',font,'bold',2*min(x-l,r-x))
+ }else label(text,x,y,size,c,'center',font)
+}
 // Buff time always refers to simulation seconds. Pausing freezes it.
 function siegeHud(sc,m,pad,bottom){
  const narrow=W<610,mid=W*.5,champ=siege.boss,active=champ&&!champ.dead;
@@ -189,17 +235,9 @@ function siegeHud(sc,m,pad,bottom){
   ctx.fillStyle='#140b17';ctx.fillRect(mid-1,y,2,7*sc);
   if(champ.phase2)label('ENRAGED',mid,y+20*sc,max(10,12*sc),goldUI)
  }else if(!touchMode&&!narrow)label('ESC   /   PAUSE',mid,pad,12*sc,'#ffe3c4');
- let y=pad+(stacked?108:50)*sc;
- for(let i=0;i<boons.length;i++){
-  const t=siege.buffs[i];if(t<=0)continue;
-  const b=boons[i],w=max(90,105*sc);
-  ctx.fillStyle='#100b18b8';ctx.fillRect(m,y-10*sc,w,22*sc);
-  label(b[0].toUpperCase(),m+4*sc,y,max(10,12*sc),b[2],'left');
-  label(Math.ceil(t)+'s',m+w-4*sc,y,max(10,12*sc),cream,'right');
-  ctx.fillStyle=b[2];ctx.fillRect(m,y+10*sc,w*clamp(t/(b[4]+2*siege.ranks[10])),2*sc);y+=26*sc
- }
+ relicTimers(sc,m,pad+(stacked?108:50)*sc);
  if(siege.ward>0||siege.revive){
-  label((siege.ward?'+'+siege.ward+' SHIELD  ':'')+(siege.revive?'✦':''),
+  label((siege.ward?'+'+siege.ward+' SHIELD  ':'')+(siege.revive?'+1 LIFE':''),
    m,bottom-65*sc,max(11,13*sc),'#8fe7ff','left')
  }
  let alert=siege.ice>0?'CHILLED':'';
@@ -259,10 +297,11 @@ function drawGame(){
  if(h.bolt)boltMesh.draw(axis(add(h.p,times(h.v,-.61)),h.p,.015));else holeMesh.draw(axis(h.p,add(h.p,h.n),1))
  }
  drawDebris()
+ const cell=siege&&cellLight[action().fit?.core];
  for(let t of traces){
  let r=t.arc?.019:.009*(t.t/t.max);
  if(t.arc){let p=t.a;for(let k=1;k<=6;k++){let n=mix(t.a,t.b,k/6);if(k!==6)n=add(n,[rnd(-.1,.1),rnd(-.12,.12),rnd(-.1,.1)]);boltMesh.draw(axis(p,n,r),[.1,.95,1]);p=n}}
- else boltMesh.draw(axis(t.a,t.b,r))
+ else boltMesh.draw(axis(t.a,t.b,r),cell?cell[0]:noTint)
  }
  paintGun();radiancePass();paintWorldFX(E,fov);if(royale)fieldFX(E);drawHud()
 }
@@ -276,8 +315,9 @@ function glow(x,y,r,c,alpha){
  if(r<.5||alpha<.006||!onScreen(x,y,r))return;
  let f=ctx.createRadialGradient(x,y,0,x,y,r);f.addColorStop(0,'rgba('+c+','+alpha+')');f.addColorStop(1,'rgba('+c+',0)');ctx.fillStyle=f;ctx.fillRect(x-r,y-r,r*2,r*2)
 }
-function label(str,x,y,sz,c=cream,align='center',family='sans',bold='bold'){
- ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=c;ctx.font=bold+' '+sz+'px '+(family==='sans'?'Arial,sans-serif':'Georgia,serif');ctx.fillText(str,x,y)
+function label(str,x,y,sz,c=cream,align='center',family='sans',bold='bold',width=0){
+ ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillStyle=c;ctx.font=bold+' '+sz+'px '+(family==='sans'?'Arial,sans-serif':'Georgia,serif');
+ if(width>0)ctx.fillText(str,x,y,width);else ctx.fillText(str,x,y)
 }
 function paintWorldFX(E,fov){
  ctx.save();let scale=H/(2*Math.tan(fov*.5));
@@ -294,14 +334,15 @@ function paintWorldFX(E,fov){
  }}}
  for(let f of flashes)projectFx(f.p,f.s*(.85+.38*f.t/f.max),f.c,.74*f.t/f.max,false);
  for(let a of shots)projectFx(a.p,.88,'255,72,22',.71);
- for(let a of power)projectFx([a.x,.58,a.z],.82,a.boon!=null?['255,125,21','51,255,242','80,165,255','190,91,255','79,255,123'][a.boon]:a.type?'255,44,80':'27,230,218',.41);
+ for(let a of power)projectFx([a.x,.58,a.z],.82,a.boon!=null?relicGlow[a.boon]:a.type?'255,44,80':'27,230,218',.41);
  for(let e of enemies)if(e.wind>0&&!e.dead)projectFx(point(e,1.42),1.18*e.s,'255,98,14',.34+.28*sin(e.wind*30));
+ const cell=siege&&cellLight[action().fit?.core],sun=siege&&siege.buffs[7]>0;
  if(flash>0&&muzzle&&gun().id!==3){
  let [x,y]=muzzle,q=flash/.094,g=gun(),r=H*q*(g.pellets>1?.153:.094)*(1-.71*zoom),blue=g.id===8;
- glow(x,y,r*2.06,blue?'65,242,255':'255,125,21',.65*q);
+ glow(x,y,r*2.06,sun?relicGlow[7]:cell?cell[2]:blue?'65,242,255':'255,125,21',.65*q);
  for(let j=0;j<2;j++){
  let pts=[];for(let k=0;k<18;k++){let a=k*T/18+time,d=r*(k%2?.18:rnd(.58,1.15))*(j?.47:1);pts.push(x+d*cos(a),y+d*sin(a))}
- strokePath(pts,j?'#fffcca':blue?'#52f7ff':'#ff9c24',0,true,true)
+ strokePath(pts,j?'#fffcca':sun?boons[7][2]:cell?cell[1]:blue?'#52f7ff':'#ff9c24',0,true,true)
  }}
  // First-person powder residue follows the barrel and clears the sightline.
  if(!leanFX&&muzzle&&!reload&&!swapping&&!inspect&&gun().id!==3){
@@ -309,7 +350,7 @@ function paintWorldFX(E,fov){
  if(t>0&&t<1){
  let [x,y]=muzzle,size=H*(gun().pellets>1?.062:.042),a=sin(PI*t)*(1-t)*(1-.72*zoom);
  let curl=sin(time*4+t*3)*size*t*.56;
- glow(x+curl,y-t*size*1.15,size*(.26+t),arc?'67,226,255':'203,184,169',a*.19);
+ glow(x+curl,y-t*size*1.15,size*(.26+t),cell?cell[2]:arc?'67,226,255':'203,184,169',a*.19);
  if(!arc)glow(x+curl*.42,y-t*size*.67,size*(.19+t*.51),'201,196,186',a*.1)
  }}
  ctx.restore();
@@ -334,6 +375,10 @@ function paintWorldFX(E,fov){
 function drawHud(){
  let cx=W/2,cy=H/2,sc=clamp(min(W/1240,H/745),.72,1.63),m=clamp(W*.032,16,65),bottom=H-clamp(H*.049,19,64);
  let a=action(),g=gun(),low=P.hp<30;
+ // In landscape the touch controls occupy the lower right corner.
+ const ammoX=touchMode&&siege&&H<=560&&W>=480?W*.94-142:W-m;
+ if(touchMode&&siege&&H>560&&H<710)bottom=H-13;
+ const fit=siege&&a.fit,focus=fit?.rail===3,calm=siege&&siege.buffs[6]>0,volley=siege&&siege.buffs[5]>0;
  let vig=ctx.createRadialGradient(cx,cy,H*.25,cx,cy,max(H*.64,W*.59));
  vig.addColorStop(0,'transparent');vig.addColorStop(1,wound>0?'rgba(206,15,35,'+(.96*wound)+')':low?'#a3052799':'#10041580');
  ctx.fillStyle=vig;ctx.fillRect(0,0,W,H);
@@ -348,12 +393,18 @@ function drawHud(){
  let c=hitTime>0?hitType==='kill'?verm:goldUI:'#fff3db';
  ctx.shadowBlur=3;ctx.shadowColor='#16081b';
  if(zoom>.34){
-  let dot=max(1.6,(2.28-.29*zoom)*sc);
-  disk(0,0,dot+1.3,'#1d0c1bd9');disk(0,0,dot,hitTime?c:g.id===8?'#83fff3':'#ff573f');
+  let dot=focus?max(1.3,1.63*sc):max(1.6,(2.28-.29*zoom)*sc);
+  if(focus&&!reload&&!swapping){
+   const r=max(8,10*sc);
+   ctx.globalAlpha=span(zoom,.52,.94);
+   ctx.fillStyle='#ff6049';ctx.fillRect(-1.55*r,-1,.64*r,2);ctx.fillRect(.91*r,-1,.64*r,2);
+   ctx.fillRect(-.9,.92*r,1.8,.51*r);ctx.globalAlpha=1
+  }
+  disk(0,0,dot+1.3,'#1d0c1bd9');disk(0,0,dot,hitTime?c:focus?'#ff452a':g.id===8?'#83fff3':'#ff573f');
   disk(0,0,dot*.45,'#fff6d7')
  }else disk(0,0,2.2*sc,c);
  if(!reload&&!swapping){
- let r=(6+g.spread*62+shotKick*63+moveSpeed*1.7)*(1-zoom*.58)*sc;
+ let r=(6+g.spread*62*(focus?.72:1)*(calm?.45:1)+shotKick*63+moveSpeed*1.7)*(1-zoom*.58)*sc;
  let hair=1-span(zoom,.26,.82),h=max(5,r*.87);
  for(let j=0;j<4;j++){
   if(hair>0){ctx.globalAlpha=hair;strokePath([r,0,r+max(5,7*sc),0],c,max(1.6,2.1*sc));ctx.globalAlpha=1}
@@ -377,17 +428,18 @@ function drawHud(){
  ctx.fillStyle='#211322';ctx.fillRect(m-2,bottom-15*sc,healthW+4,12*sc);
  ctx.fillStyle=low?verm:'#fa4e47';ctx.fillRect(m,bottom-13*sc,healthW*P.hp/P.max,8*sc);
  ctx.fillStyle=P.cd?'#e08a5c':goldUI;ctx.fillRect(m,bottom+2*sc,healthW*clamp(1-P.cd*speedMult/1.84),3*sc);
- ctx.save();ctx.shadowBlur=0;glow(W-m-40*sc,bottom,227*sc,'19,10,25',.89);ctx.restore();
- label(g.name.toUpperCase(),W-m,bottom-61*sc,17*sc,goldUI,'right','serif');
- label(String(a.ammo).padStart(2,'0'),W-m-59*sc,bottom-28*sc,47*sc,a.ammo<=g.cap*.21?verm:cream,'right','serif');
- label('/  '+(practice?'∞':a.stock),W-m,bottom-24*sc,19*sc,cream,'right');
+ ctx.save();ctx.shadowBlur=0;glow(ammoX-40*sc,bottom,227*sc,'19,10,25',.89);ctx.restore();
+ label(g.name.toUpperCase()+(fit?.rank?forgeNumerals[fit.rank]:''),ammoX,bottom-61*sc,17*sc,goldUI,'right','serif');
+ label(String(a.ammo).padStart(2,'0'),ammoX-59*sc,bottom-28*sc,47*sc,volley?boons[5][2]:a.ammo<=g.cap*.21?verm:cream,'right','serif');
+ label('/  '+(practice?'∞':a.stock),ammoX,bottom-24*sc,19*sc,cream,'right');
  let spanW=min(W*.37,200*sc)/g.cap;
- for(let j=0;j<g.cap;j++){ctx.fillStyle=j<a.ammo?goldUI:'#412331';ctx.fillRect(W-m-spanW*(g.cap-j),bottom-2*sc,max(1,spanW-1.8),6*sc)}
+ for(let j=0;j<g.cap;j++){ctx.fillStyle=j<a.ammo?volley?boons[5][2]:goldUI:'#412331';ctx.fillRect(ammoX-spanW*(g.cap-j),bottom-2*sc,max(1,spanW-1.8),6*sc)}
  if(!royale&&!touchMode&&W>760&&(time<10||practice&&time<16)){let tip=practice?'1–0   WEAPONS      /      V   INSPECT      /      R   RELOAD':time<12?'Q   SWAP      /      R   RELOAD      /      F   DASH      /      V   INSPECT':'Q   /   '+guns[kit[1-slot].id].name.toUpperCase();label(tip,cx,bottom-2*sc,13*sc,cream)}
- if(reload||!a.ammo||a.ammo<=g.cap*.19&&!practice)label(reload?'RELOADING':!a.stock&&!practice?'EMPTY  ·  SWAP':'RELOAD',cx,cy+63*sc,14*sc,reload?cream:goldUI);
- if(popTime){ctx.globalAlpha=min(1,3*popTime);label(pop.toUpperCase(),cx,H*.255,16*sc,goldUI);ctx.globalAlpha=1}
- if(bannerTime){ctx.globalAlpha=clamp(bannerTime*2.3);label(banner.toUpperCase(),cx,H*.17,min((royale?29:40)*sc,W/19),cream,'center','serif');
- if(siege&&siege.boss&&!siege.boss.dead&&!siege.boss.phase2&&H>510&&W>550)label(siege.tip,cx,H*.17+32*sc,15*sc,cream);
+ if(reload||!a.ammo||!volley&&a.ammo<=g.cap*.19&&!practice)label(reload?'RELOADING':!a.stock&&!practice?'EMPTY  ·  SWAP':'RELOAD',cx,cy+63*sc,14*sc,reload?cream:goldUI);
+ const introY=siege?max(H*.17,W<460&&siege.boss&&!siege.boss.dead?109:70):H*.17;
+ if(popTime){ctx.globalAlpha=min(1,3*popTime);statusLabel(pop.toUpperCase(),cx,siege?max(H*.255,introY+28*sc):H*.255,16*sc,goldUI);ctx.globalAlpha=1}
+ if(bannerTime){ctx.globalAlpha=clamp(bannerTime*2.3);statusLabel(banner.toUpperCase(),cx,introY,min((royale?29:40)*sc,W/19),cream,'serif');
+ if(!popTime&&siege&&siege.boss&&!siege.boss.dead&&!siege.boss.phase2&&H>510&&W>550)statusLabel(siege.tip,cx,introY+32*sc,15*sc,cream);
  ctx.globalAlpha=1}
  ctx.restore();if(royale&&BR.map)drawFullMap()
 }
