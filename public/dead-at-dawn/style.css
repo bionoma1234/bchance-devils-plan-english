@@ -86,6 +86,7 @@ kbd{font:700 .87em var(--small);color:var(--gold);letter-spacing:.05em;text-tran
 #notice{position:absolute;bottom:15%;left:50%;transform:translateX(-50%);background:#140916d9;text-align:center;font-weight:600;pointer-events:none;max-width:90vw}
 #notice:not(:empty){padding:9px 16px}
 #touch button,#stick{background:#160c2069;color:var(--bone);border:1px solid #ffeccc6b;border-radius:50%;position:absolute;width:54px;height:54px;font:800 12px var(--small);pointer-events:auto;letter-spacing:0}
+#touch #ta[aria-pressed=true]{color:var(--ink);background:#ffcc7ce6;border-color:#fff3c7;box-shadow:0 0 0 3px #ffc47044}
 #touch #tp{top:16%;right:3%;width:39px;height:39px;font-size:18px}
 #stick{left:6vw;bottom:19vh;width:104px;height:104px;display:grid;place-items:center}
 #stick div{background:#ffedc177;border-radius:50%;width:46px;height:46px}

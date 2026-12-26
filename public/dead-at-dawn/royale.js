@@ -85,7 +85,7 @@ function useKit(){
  if(!royale||state!=='play'||BR.heal)return;
  if(!P.kits||P.hp>=100){message(P.kits?'Already healthy':'No medkits');return}
  if(BR.outside){message('Reach the safe zone first');return}
- BR.heal=1.65;aim=mouse=pressed=false;action().burst=0;reload=null;clack(1.4)
+ BR.heal=1.65;disarm();reload=null;clack(1.4)
 }
 function throwBomb(){
  if(!royale||state!=='play')return;

@@ -168,7 +168,47 @@ function buildGun(g){
  mech.bevel(-.039,0,-.05,.186,.04,.318,steel);
  handTarget=[-.14,.088,-.117];body.bevel(0,.121,-.309,.145,.124,.027,dark,.03).bevel(0,.125,-.291,.105,.085,.012,0x378987,.032);star(body,0,.12,-.283,.036)
  }
- return {body:body.bake(),front:front.bake(),mag:mag.bake(),mech:mech.bake(),extra:extra.bake(),origin,aux,feed,length,grip,handTarget,shot}
+ // Sight height is shared with the view model. The camera looks straight
+ // through the physical aperture at full aim, including on narrow screens.
+ const sight=[.271,.159,.218,.159,.155,.182,.184,.265,.263,.179][i];
+ if(i===0||i===2||i===7||i===8){
+  let z=i===8?-.18:i===7?-.044:.038,base=i===7?.183:i===8?.146:.075;
+  let r=i===2?.084:i===8?.091:.075,depth=i===2?.165:.048;
+  let mount=i===0?.055:i===2?.036:z;
+  // Open bore. The inner bevel and brass lip share the existing body draw.
+  body.bevel(0,(base+sight-r)/2,mount,.075,sight-r-base+.014,depth+.015,dark,.009);
+  body.box(0,sight-r-.011,mount,.089,.012,depth+.024,brass);
+  let n=i===2?24:i===8?8:16;
+  function rim(k,radius,atZ){
+   let a=(k+.5)*T/n;return [sin(a)*radius,sight+cos(a)*radius,atZ]
+  }
+  for(let k=0;k<n;k++){
+   let b=z+depth*.5,f=z-depth*.5;
+   let a=rim(k,r,b),u=rim(k+1,r,b),o=rim(k,r+.012,b),v=rim(k+1,r+.012,b);
+   body.quad(a,u,v,o,dark);
+   body.quad(a,rim(k,r,f),rim(k+1,r,f),u,coal);
+   body.quad(o,v,rim(k+1,r+.012,f),rim(k,r+.012,f),k%4?steel:brass);
+   body.quad(rim(k,r,f),rim(k,r+.012,f),rim(k+1,r+.012,f),rim(k+1,r,f),steel);
+   body.quad(rim(k,r+.009,b+.001),rim(k+1,r+.009,b+.001),rim(k+1,r+.012,b+.001),rim(k,r+.012,b+.001),gold,2)
+  }
+  for(let d of [-1,1]){
+   body.box(d*(r+.009),sight,z,.017,.02,depth+.009,dark);
+   body.box(d*(r+.004),sight,z+depth*.5+.005,.012,.004,.004,i===8?0x92ffff:light,1)
+  }
+ }else{
+  // A high-contrast foresight sits just below the point of impact.
+  let z=-length+(bow?.172:.198);
+  let start=shot?(i===6?.113:.082):bow?.076:.095;
+  let tip=sight-.026;
+  front.box(0,(tip+start)*.5,z,.024,tip-start+.007,.027,coal);
+  front.box(0,tip,z+.006,.016,.014,.029,light,1);
+  if(shot||i===5)for(let d of [-1,1]){
+   let x=.044*d,b=shot?.161:.061;
+   body.bevel(x,sight-.047,b,.026,.059,.039,dark,.006);
+   body.box(x,sight-.028,b+.021,.011,.009,.004,gold,1)
+  }
+ }
+ return {sight,body:body.bake(),front:front.bake(),mag:mag.bake(),mech:mech.bake(),extra:extra.bake(),origin,aux,feed,length,grip,handTarget,shot}
 }
 function gunPose(i,m,ammo,cycle=0,reload=0,held=false,old=ammo){
  let a=models[i],g=guns[i],r=reload,engage=span(r,0,.23)*(1-span(r,.73,1)),swap=span(r,.21,.44)*(1-span(r,.51,.745)),snap=span(r,.69,.82)*(1-span(r,.82,.94)),out=sin(PI*cycle),j=swap;

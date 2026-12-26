@@ -59,19 +59,42 @@ const perks=[
 ];
 function requestSwap(k){
  if(state!=='play'||swapping||k===slot||k<0||k>=kit.length)return;
- action().burst=0;swapping={t:0,k};reload=null;autodelay=0;inspect=0;pressed=false;mixFX.handle('stow')
+ action().burst=0;swapping={t:0,k};reload=null;autodelay=0;inspect=0;cancelTrigger();mixFX.handle('stow')
 }
 function requestReload(auto=false){
  if(state!=='play'||swapping||reload)return;
  let a=action(),g=gun();if(a.ammo>=g.cap){if(!auto){inspect=1.08;mixFX.handle('check')};return}
  if(!practice&&a.stock<=0){message('Out of ammo  ·  Switch weapons');clack(2);return}
- inspect=0;autodelay=0;a.burst=0;reload={t:0,d:g.reload/loadMult,id:g.id,old:a.ammo,stage:0};mixFX.reloadStage(g,0)
+ cancelTrigger();inspect=0;autodelay=0;a.burst=0;reload={t:0,d:g.reload/loadMult,id:g.id,old:a.ammo,stage:0};mixFX.reloadStage(g,0)
+}
+// Resolve a ready trigger on the input edge, before the next frame. Queue
+// a single near-ready tap for 95 ms without speeding up the weapon.
+let triggerUntil=-1;
+function cancelTrigger(){pressed=false;triggerUntil=-1}
+function pullTrigger(){
+ if(state!=='play')return;
+ pressed=true;triggerUntil=time+.095;inspect=0;
+ tryShot(true)
+}
+function tryShot(edge=false){
+ if(swapping||reload||!kit.length||P.dash>=.07)return;
+ const a=action(),g=gun();
+ if(a.cool>0||!a.ammo)return;
+ const hold=g.mode==='auto'||g.mode==='arc'||g.mode==='bolt';
+ if(!pressed&&!a.burst&&!(mouse&&hold))return;
+ if(g.mode==='burst'&&!a.burst)a.burst=3;
+ if(a.burst)a.burst--;
+ inspect=0;cancelTrigger();fireGun();
+ // Only carry over sub-frame timing for continuous fire.
+ a.cool=(edge?0:a.cool)+60/(g.rpm*rateMult)+(g.mode==='burst'&&!a.burst?.21:0);
+ if(!a.ammo){a.burst=0;autodelay=.32}
 }
 function armsTick(dt){
+ if(pressed&&triggerUntil>=0&&time>triggerUntil)cancelTrigger();
  let a=action(),g=gun();
  for(let w of kit){w.cool=max(-dt,w.cool-dt);w.age+=dt}
  if(swapping){swapping.t+=dt/.365;if(swapping.t>=.49&&slot!==swapping.k){slot=swapping.k;mixFX.handle('draw');if(practice)message(gun().name+'   ·   '+gun().kind,1)}
- if(swapping.t>=1)swapping=null;return}
+ if(swapping.t<1)return;swapping=null;a=action();g=gun()}
  if(reload){
  let r=reload;r.t+=dt/r.d;
  if(r.stage===0&&r.t>.24){r.stage++;mixFX.reloadStage(g,1);
@@ -79,7 +102,7 @@ function armsTick(dt){
  if(r.stage===1&&r.t>.51){r.stage++;let n=practice?g.cap-a.ammo:min(g.cap-a.ammo,a.stock);a.ammo+=n;if(!practice)a.stock-=n;mixFX.reloadStage(g,2)}
  if(r.stage===2&&r.t>.746){r.stage++;mixFX.reloadStage(g,3)}
  if(r.stage===3&&r.t>.89){r.stage++;mixFX.reloadStage(g,4)}
- if(r.t>=1)reload=null;return
+ if(r.t<1)return;reload=null
  }
  if(!a.ammo){
  if(!autodelay)autodelay=.28;
@@ -87,14 +110,11 @@ function armsTick(dt){
  if(autodelay<=0&&opts.autos&&(a.stock||practice))requestReload(true);
  else if(pressed){clack(1.9);message(a.stock||practice?'Reload':'Empty  ·  Swap weapons')}
  if(!practice&&!kit.some(w=>w.ammo+w.stock>0)){if(autodelay< -1.45){a.stock=g.cap;autodelay=0;message('Emergency ammunition');requestReload(true)}}
- pressed=false;return
+ cancelTrigger();return
  }
- if(royale&&BR.heal>0&&!pressed){return}
- if(pressed&&g.mode==='burst'&&a.cool<=.03&&!a.burst)a.burst=3;
- if((pressed||a.burst||mouse&&['auto','arc','bolt'].includes(g.mode))&&a.cool<=0&&P.dash<.07){inspect=0;
- if(a.burst)a.burst--;fireGun();a.cool=max(0,a.cool+60/(g.rpm*rateMult))+(g.mode==='burst'&&!a.burst?.21:0);
- if(!a.ammo){a.burst=0;autodelay=.32}}
- pressed=false
+ if(royale&&BR.heal>0&&!pressed)return;
+ tryShot();
+ if(triggerUntil<0)pressed=false
 }
 function boxHit(o,v,b){
  let lo=0,hi=160;
@@ -244,7 +264,7 @@ function playerTick(dt){
  P.vy-=dt*20;P.h+=P.vy*dt;if(P.h<=0){if(P.vy< -3)mixFX.step(true);P.h=0;P.vy=0}
  let decay=Math.exp(-dt*11.5);shotKick*=decay;P.rise*=Math.exp(-dt*7.12);swayX*=decay;swayY*=decay;
  if(aim&&!reload&&!swapping&&!inspect&&zoom<.01&&dt>0)mixFX.handle('aim');
- zoom=lerp(zoom,aim&&!reload&&!swapping&&!inspect?1:0,1-Math.exp(-dt*17));
+ zoom=lerp(zoom,aim&&!reload&&!swapping&&!inspect?1:0,1-Math.exp(-dt*(aim?31:35)));
  for(let i=power.length-1;i>=0;i--)if(distance(power[i],P)<1.31){
  let a=power[i];if(royale&&a.type>=2){if(collectSupply(a))power.splice(i,1);continue}if(a.type){if(P.hp>=P.max)continue;P.hp=min(P.max,P.hp+27);message('+27 health')}
  else{for(let w of kit)w.stock=min(guns[w.id].stock,w.stock+2*guns[w.id].cap);message(practice?'Unlimited reserves':'Ammunition collected')}

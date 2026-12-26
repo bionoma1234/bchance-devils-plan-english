@@ -10,7 +10,34 @@ function preset(){
  let q=opts.quality;resize();if(q!=='Auto')resizeGL(min(devicePixelRatio||1,q==='High'?1.55:q==='Balanced'?1:.71,q==='High'?2880/W:1920/W))
 }
 window.addEventListener('resize',()=>{if(state==='play')preset()});
-function clearInput(){edgeTurn=0;keys={};pressed=mouse=aim=false;joy=[0,0];$('#stick div').style.transform='';lastPointer=null}
+// Mouse, keyboard and touch each own their hold. Releasing one device
+// never cancels a trigger or sight still held by another.
+let buttonsHeld=0,blockedButtons=0,aimLatch=false;
+const touchTriggers=new Set();
+function syncCombat(){
+ const shooting=!!(buttonsHeld&1||keys.KeyZ||touchTriggers.size);
+ const sighting=!!(buttonsHeld&2||keys.KeyX||aimLatch);
+ if(!aim&&sighting)inspect=0;
+ aim=sighting;
+ if(shooting&&!mouse){mouse=true;pullTrigger()}
+ else mouse=shooting
+}
+function latchSight(){
+ if(state!=='play')return;
+ if(royale&&BR.map){BR.map=false;return}
+ aimLatch=!aimLatch;$('#ta').setAttribute('aria-pressed',String(aimLatch));syncCombat()
+}
+function disarm(){
+ blockedButtons=buttonsHeld=0;touchTriggers.clear();
+ keys.KeyZ=keys.KeyX=aimLatch=mouse=aim=false;cancelTrigger();
+ $('#ta').setAttribute('aria-pressed','false');
+ if(kit.length)action().burst=0
+}
+function clearInput(){edgeTurn=0;keys={};disarm();joy=[0,0];$('#stick div').style.transform='';lastPointer=null;fingers.clear()}
+function toggleMap(){
+ if(!royale||state!=='play')return;
+ BR.map=!BR.map;if(BR.map){disarm();edgeTurn=0}
+}
 function leave(s){if(state==='play'&&s!=='finish')mixFX.flush();clearTimeout(toastId);$('#notice').textContent='';state=s;clearInput();if(document.pointerLockElement)document.exitPointerLock();locked=false;touch.hidden=true;title.hidden=true;document.body.style.cursor=''}
 function openPanel(s,html,back,kind=''){
  leave(s);panel.hidden=scrim.hidden=false;panel.className=kind;panel.innerHTML=(back?'<button class="close" title="Back" aria-label="Back">'+icon('close')+'</button>':'')+html;
@@ -22,7 +49,7 @@ function home(){
 function unlockedLook(){
  if(state!=='play'||touchMode||locked)return;
  freeLook=true;
- if(!shownLookHint){shownLookHint=true;toast('Right-drag to aim or use arrows. Z fires. P pauses.')}
+ if(!shownLookHint){shownLookHint=true;toast('Hold right-click or X to aim. Left-click fires. C toggles aim.')}
 }
 function setLock(){
  if(touchMode||document.pointerLockElement)return;
@@ -57,7 +84,7 @@ function settings(paused=false){
  for(let [k,name,minv,maxv] of [['vol','Sound volume',0,100],['sens','Aim sensitivity',25,220],['fov','Field of view',60,100]])html+='<label class="row"><span>'+name+' <output id="'+k+'Val">'+opts[k]+'</output></span><input aria-label="'+name+'" type="range" min="'+minv+'" max="'+maxv+'" value="'+opts[k]+'" id="'+k+'"></label>';
  html+='<label class="row">Render quality<select id="quality">'+['Auto','High','Balanced','Performance'].map(t=>'<option '+(t===opts.quality?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
  for(let [k,name]of [['shake','Camera shake'],['autos','Auto reload'],['fps','Show FPS'],['film','Filmic lighting'],['bloom','Bloom'],['water','Harbor water & reflections']])html+='<label class="row">'+name+'<input type="checkbox" id="'+k+'" '+(opts[k]?'checked':'')+'></label>';
- html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Aim','Tap'],['Select guns','Pause'],['Dash','Dash']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Aim','RMB / X'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
+ html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
  openPanel('settings',html,close,'settings');$('#done').onclick=close;
  panel.querySelectorAll('input,select').forEach(b=>b.oninput=()=>{let k=b.id;opts[k]=b.type==='checkbox'?b.checked:k==='quality'?b.value:Number(b.value);
  if(b.type==='range')$('#'+k+'Val').textContent=b.value;if(k==='vol'){opts.mute=false;unlock();volume()}save()})
@@ -93,27 +120,57 @@ $('#royal').onclick=deployment;$('#run').onclick=()=>launch(false);$('#range').o
 $('#sound').onclick=()=>{if(!opts.vol){opts.vol=65;opts.mute=false}else opts.mute=!opts.mute;unlock();soundIcon();save()};
 $('#full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('Use your browser’s full screen command.')}};
 function look(dx,dy,isTouch=false){
- let k=opts.sens*.000021*(isTouch?2.05:1)*(1-zoom*.48);
+ let k=opts.sens*.000021*(isTouch?2.05:1)*(1-zoom*(gun().id===2?.47:.31));
  if(abs(dx)>W*.55||abs(dy)>H*.6)return;
  P.yaw+=dx*k;P.pitch=clamp(P.pitch-dy*k,-1.38,1.38);
  swayX=clamp(swayX-dx*.00018,-.035,.035);swayY=clamp(swayY+dy*.00017,-.025,.025)
 }
 document.addEventListener('pointerlockchange',()=>{let had=locked;locked=!!document.pointerLockElement;if(locked){freeLook=false;edgeTurn=0;clearTimeout(toastId);$('#notice').textContent=''}if(had&&!locked&&state==='play')pause()});
 document.addEventListener('pointerlockerror',unlockedLook);
+// A mouse sends pointerdown only for the first button of a chord and
+// pointerup only for the last. Mouse events cover the intermediate edges.
+// The shared mask also accepts a pointer-only press without double firing.
+function mouseEdge(e,down){
+ if(state!=='play'||e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents)return;
+ const bit=e.button===0?1:e.button===2?2:0;
+ if(!bit)return;
+ if(!down){
+  buttonsHeld&=~bit;blockedButtons&=~bit;
+  if(!buttonsHeld)edgeTurn=0;
+  syncCombat();return
+ }
+ if((buttonsHeld|blockedButtons)&bit||e.target?.closest?.('button'))return;
+ if(royale&&BR.map){BR.map=false;blockedButtons|=bit;return}
+ buttonsHeld|=bit;syncCombat()
+}
 document.addEventListener('pointerdown',e=>{
  if(state!=='play'){touchMode=e.pointerType==='touch';if(e.target.closest('button')){unlock();clack(1.4,.073)}return}
  if(e.pointerType==='touch'||e.target.closest('button'))return;
- if(royale&&BR.map){BR.map=false;return}if(!locked&&!freeLook)setLock();
- if(freeLook&&e.target===world&&world.setPointerCapture)try{world.setPointerCapture(e.pointerId)}catch{}
- if(e.button===0)mouse=pressed=true;if(e.button===2)aim=true
+ if(!locked&&!freeLook)setLock();
+ if(!locked&&e.target===world&&world.setPointerCapture)try{world.setPointerCapture(e.pointerId)}catch{}
+ mouseEdge(e,true)
 });
-document.addEventListener('pointerup',e=>{if(e.pointerType==='touch')return;edgeTurn=0;if(e.button===0)mouse=false;if(e.button===2)aim=false});
+document.addEventListener('mousedown',e=>mouseEdge(e,true));
+document.addEventListener('mouseup',e=>mouseEdge(e,false));
+document.addEventListener('pointerup',e=>mouseEdge(e,false));
+document.addEventListener('pointermove',e=>{
+ if(e.pointerType==='mouse'&&(e.button===0||e.button===2))mouseEdge(e,!!(e.buttons&(e.button===0?1:2)))
+});
 document.addEventListener('mousemove',e=>{
- if(state!=='play'||touchMode)return;
- if(locked||e.buttons)look(e.movementX,e.movementY);
+ if(state!=='play'||touchMode||royale&&BR.map||e.sourceCapabilities?.firesTouchEvents)return;
+ // Recover a missed release if a drag left the browser. Never start a
+ // shot merely because a held pointer entered the viewport.
+ if(!locked&&typeof e.buttons==='number'&&(buttonsHeld&~e.buttons)){
+  buttonsHeld&=e.buttons;syncCombat()
+ }
+ if(locked||freeLook||e.buttons)look(e.movementX,e.movementY);
  edgeTurn=!locked&&freeLook&&e.buttons?(span(e.clientX/W,.92,.99)-span(1-e.clientX/W,.92,.99)):0
 });
-document.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'){mouse=pressed=aim=false;edgeTurn=0}});
+document.addEventListener('pointercancel',e=>{
+ if(e.pointerType!=='touch'){
+  buttonsHeld=blockedButtons=edgeTurn=0;syncCombat();if(!mouse)cancelTrigger()
+ }
+});
 document.addEventListener('wheel',e=>{if(state==='play'&&e.deltaY)requestSwap((slot+(e.deltaY>0?1:-1)+kit.length)%kit.length)},{passive:true});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('blur',()=>{if(state==='play')pause();else clearInput()});
@@ -131,11 +188,15 @@ document.addEventListener('keydown',e=>{
  if(k==='KeyQ')requestSwap((slot+1)%kit.length);
  if(k.startsWith('Digit'))requestSwap((+k.slice(5)+9)%10);
  if(k==='KeyV'&&!reload&&!swapping){inspect=1.08;mixFX.handle('check')}
- if(k==='KeyF')dash();if(royale&&k==='KeyM')BR.map=!BR.map;if(k==='KeyH')useKit();if(k==='KeyG')throwBomb();
+ if(k==='KeyF')dash();if(royale&&k==='KeyM')toggleMap();if(k==='KeyH')useKit();if(k==='KeyG')throwBomb();
  if(k==='Space'&&P.h<=.001)P.vy=6.13;
- if(k==='KeyZ')pressed=mouse=true;if(k==='KeyX')aim=true
+ if(k==='KeyC')latchSight();
+ if(k==='KeyZ'||k==='KeyX'){
+  if(royale&&BR.map){BR.map=false;keys[k]=false;return}
+  syncCombat()
+ }
 });
-document.addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyZ')mouse=false;if(e.code==='KeyX')aim=false});
+document.addEventListener('keyup',e=>{keys[e.code]=false;if(state==='play'&&(e.code==='KeyZ'||e.code==='KeyX'))syncCombat()});
 function hold(id,down,move,up){
  let el=$(id);el.addEventListener('pointerdown',e=>{if(state!=='play'||e.pointerType!=='touch')return;e.stopPropagation();e.preventDefault();el.setPointerCapture(e.pointerId);down(e)});
  el.onpointermove=e=>{if(move&&el.hasPointerCapture(e.pointerId))move(e)};
@@ -145,8 +206,12 @@ hold('#stick',stickTo,stickTo,()=>{joy=[0,0];$('#stick div').style.transform=''}
 function stickTo(e){let b=$('#stick').getBoundingClientRect(),x=e.clientX-b.left-52,y=e.clientY-b.top-52,d=max(33,hypot(x,y));joy=[x/d,y/d];$('#stick div').style.transform='translate('+joy[0]*32+'px,'+joy[1]*32+'px)'}
 let fingers=new Map();function note(e){fingers.set(e.pointerId,[e.clientX,e.clientY])}
 function swipe(e){let p=fingers.get(e.pointerId);if(p)look(e.clientX-p[0],e.clientY-p[1],true);note(e)}
-hold('#world',note,swipe,e=>fingers.delete(e.pointerId));hold('#tf',e=>{note(e);mouse=pressed=true},swipe,e=>{mouse=false;fingers.delete(e.pointerId)});
-$('#theal').onclick=useKit;$('#tlure').onclick=throwBomb;$('#tmap').onclick=()=>{BR.map=!BR.map};$('#tp').onclick=pause;$('#td').onclick=dash;$('#ta').onclick=()=>aim=!aim;$('#tr').onclick=()=>requestReload();$('#ts').onclick=()=>requestSwap((slot+1)%kit.length);
+hold('#world',note,swipe,e=>fingers.delete(e.pointerId));hold('#tf',e=>{
+ if(royale&&BR.map){BR.map=false;return}
+ note(e);touchTriggers.add(e.pointerId);syncCombat()
+},swipe,e=>{fingers.delete(e.pointerId);touchTriggers.delete(e.pointerId);syncCombat()});
+hold('#ta',latchSight);
+$('#theal').onclick=useKit;$('#tlure').onclick=throwBomb;$('#tmap').onclick=toggleMap;$('#tp').onclick=pause;$('#td').onclick=dash;$('#ta').onclick=e=>{if(!e.detail&&!e.pointerType)latchSight()};$('#tr').onclick=()=>requestReload();$('#ts').onclick=()=>requestSwap((slot+1)%kit.length);
 world.addEventListener('webglcontextlost',e=>{e.preventDefault();if(state==='play')pause();toast('Graphics paused. Reload the page to restart.')});
 world.addEventListener('webglcontextrestored',()=>location.reload());
 home();requestAnimationFrame(frame);

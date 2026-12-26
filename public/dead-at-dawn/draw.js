@@ -2,17 +2,18 @@ const goldUI='#ffcb7b',cream='#fff0cf',verm='#ff4b42',uiInk='#190e20';
 let fr=60,avg=16.67,elapsed=0,frameCount=0,lastStamp=0,angle=0;
 function paintGun(){
  let a=action(),g=gun(),cyc=clamp(a.age/min(.51,60/g.rpm)),r=reload?.t||0;
- let pull=span(r,0,.25)*(1-span(r,.73,1)),swing=swapping?sin(PI*swapping.t):0,study=sin(inspect*PI/1.08),drop=max(swing,cinema*2);
+ let pull=span(r,0,.25)*(1-span(r,.73,1)),swing=swapping?sin(PI*swapping.t):0,study=sin(inspect*PI/1.08),drop=max(swing,cinema*2*(1-zoom));
  let fov=1.13+clamp(1.35-ratio,0,.9)*.61;
- let bob=(opts.shake?1:.29)*moveSpeed*(1-.74*zoom),sw=sin(stride)*.023*bob;
- let offset=shotKick*(opts.shake?1:.54),compact=[1,4].includes(g.id);
- let x=lerp(compact?.257:g.id===0?.362:.318,.001,zoom)+sw+swayX+sin(time*1.92)*.004-(g.pellets>1?.18:.145)*pull-.152*study;
- let y=lerp(g.id===0?-.333:-.284,[.245,.157,.152,.15,.147,.185,.185,.203,.195,.17][g.id]*-1,zoom)+cos(stride*2)*.015*bob+swayY+sin(time*2.32)*.004+offset*.14+.095*pull-.48*drop+.092*study;
+ let steady=1-.954*zoom;
+ let bob=(opts.shake?1:.29)*moveSpeed*steady,sw=sin(stride)*.023*bob;
+ let offset=shotKick*(opts.shake?1:.54)*(1-.86*zoom),compact=[1,4].includes(g.id);
+ let x=lerp(compact?.257:g.id===0?.362:.318,0,zoom)+sw+(swayX+sin(time*1.92)*.004)*steady-(g.pellets>1?.18:.145)*pull-.152*study;
+ let y=lerp(g.id===0?-.333:-.284,-models[g.id].sight,zoom)+cos(stride*2)*.015*bob+(swayY+sin(time*2.32)*.004)*steady+offset*.14+.095*pull-.48*drop+.092*study;
  let z=-.696+(compact?-.018:0)+.071*zoom+offset*.68-.211*pull-.345*study;
- let ax=.087-.079*zoom+offset*1.11+(g.pellets>1?.193:.261)*pull-.36*drop+.114*study;
+ let ax=.087*(1-zoom)+offset*1.11+(g.pellets>1?.193:.261)*pull-.36*drop+.114*study;
  let ay=.221*(1-zoom)+sw+(g.pellets>1?.066:.23)*pull+.754*study;
- let az=-.054*(1-zoom)+sw*1.54+(g.id===8?.765:g.pellets>1?-.17:-.53)*pull-.344*drop+.47*study+sin(cyc*PI)*.026;
- if(g.id===3)az+=.07; if(ratio<.94){x*=.62;ay*=.63;z-=.085}
+ let az=-.054*(1-zoom)+sw*1.54+(g.id===8?.765:g.pellets>1?-.17:-.53)*pull-.344*drop+.47*study+sin(cyc*PI)*.026*steady;
+ if(g.id===3)az+=.07*(1-zoom); if(ratio<.94){x*=.62;ay*=.63;z-=.085}
  gl.clear(gl.DEPTH_BUFFER_BIT);gunVP=proj(fov,ratio,.013);pass(gunVP,[0,0,0],1,flash/.094);
  // Lock Wayward's slide after its last round. Hand off to the reload's
  // existing rack animation without moving the slide twice.
@@ -58,7 +59,7 @@ function drawDebris(){
  if(index){chunkMesh.len=index/10;gl.bindBuffer(gl.ARRAY_BUFFER,chunkMesh.buf);gl.bufferData(gl.ARRAY_BUFFER,b.subarray(0,index),gl.DYNAMIC_DRAW);chunkMesh.draw()}
 }
 function drawGame(){
- const E=eye(),q=(opts.shake?shake:0)*.108,yaw=P.yaw+sin(time*191)*q,pitch=P.pitch+P.rise+sin(time*129)*q;
+ const E=eye(),q=(opts.shake?shake:0)*.108*(1-.84*zoom),yaw=P.yaw+sin(time*191)*q,pitch=P.pitch+P.rise+sin(time*129)*q;
  const fov=Number(opts.fov)*PI/180*(1-(gun().id===2?.46:.29)*zoom)+P.dash*.58;
  const lens=1/Math.tan(fov*.5);
  clipSide=sqrt(1+lens*lens/(ratio*ratio));clipTop=sqrt(1+lens*lens);fxScale=lens*H*.5*renderScale;
@@ -133,7 +134,7 @@ function paintWorldFX(E,fov){
  for(let a of power)projectFx([a.x,.58,a.z],.82,a.type?'255,44,80':'27,230,218',.41);
  for(let e of enemies)if(e.wind>0&&!e.dead)projectFx(point(e,1.42),1.18*e.s,'255,98,14',.34+.28*sin(e.wind*30));
  if(flash>0&&muzzle&&gun().id!==3){
- let [x,y]=muzzle,q=flash/.094,g=gun(),r=H*q*(g.pellets>1?.153:.094),blue=g.id===8;
+ let [x,y]=muzzle,q=flash/.094,g=gun(),r=H*q*(g.pellets>1?.153:.094)*(1-.71*zoom),blue=g.id===8;
  glow(x,y,r*2.06,blue?'65,242,255':'255,125,21',.65*q);
  for(let j=0;j<2;j++){
  let pts=[];for(let k=0;k<18;k++){let a=k*T/18+time,d=r*(k%2?.18:rnd(.58,1.15))*(j?.47:1);pts.push(x+d*cos(a),y+d*sin(a))}
@@ -177,10 +178,19 @@ function drawHud(){
  ctx.rotate(d);let y=-min(150,H*.26);strokePath([-7,y,0,y-9,7,y],e.wind>0?cream:'#ff7565',3);ctx.rotate(-d)
  }
  let c=hitTime>0?hitType==='kill'?verm:goldUI:'#fff3db';
- ctx.shadowBlur=3;ctx.shadowColor='#16081b';disk(0,0,2.2*sc,c);
+ ctx.shadowBlur=3;ctx.shadowColor='#16081b';
+ if(zoom>.34){
+  let dot=max(1.65,2.28*sc);
+  disk(0,0,dot+1.3,'#1d0c1bd9');disk(0,0,dot,hitTime?c:g.id===8?'#83fff3':'#ff573f');
+  disk(0,0,dot*.45,'#fff6d7')
+ }else disk(0,0,2.2*sc,c);
  if(!reload&&!swapping){
  let r=(6+g.spread*62+shotKick*75+moveSpeed*2)*(1-zoom*.58)*sc;
- for(let j=0;j<4;j++){strokePath([r,0,r+max(5,7*sc),0],c,max(1.6,2.1*sc));if(hitTime>0)strokePath([r*.87,r*.87,r*.87+7,r*.87+7],c,2.45);ctx.rotate(PI*.5)}
+ let hair=1-span(zoom,.26,.82),h=max(5,r*.87);
+ for(let j=0;j<4;j++){
+  if(hair>0){ctx.globalAlpha=hair;strokePath([r,0,r+max(5,7*sc),0],c,max(1.6,2.1*sc));ctx.globalAlpha=1}
+  if(hitTime>0)strokePath([h,h,h+7,h+7],c,2.45);ctx.rotate(PI*.5)
+ }
  }
  if(reload){ctx.strokeStyle=goldUI;ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,18*sc,-PI*.5,T*reload.t-PI*.5);ctx.stroke()}
  ctx.restore();ctx.save();ctx.shadowColor='#170817';ctx.shadowBlur=5;ctx.shadowOffsetY=2;
