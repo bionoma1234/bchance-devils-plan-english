@@ -85,11 +85,11 @@ function stamp(key){
  return forgeMarks[key]?'<svg viewBox="0 0 32 32" class="icon" aria-hidden="true" stroke-linejoin="round" stroke-linecap="round">'+forgeMarks[key]+'</svg>':icon(key)
 }
 function forgeButton(){
- return '<button id="workshop">'+stamp('forge')+'Weapon Forge<span class="bank">'+stamp('ember')+forge.embers+'</span></button>'
+ return '<button id="workshop" aria-label="Weapon Forge">'+stamp('forge')+'Weapon Forge<span class="bank">'+stamp('ember')+forge.embers+'</span></button>'
 }
 function forgeSheet(ids,n,loan,set,back,selected=0){
  if(!ready())return;
- let pos=selected,rotation=0,pending=null,locked=false,focusKey='';
+ let pos=selected,rotation=0,pending=null,purchaseLock=false,focusKey='';
  const done=()=>{if(state==='forge')back(loan)};
  const shell='<div class="smith"><header><div><small>Abbey Siege &nbsp; / &nbsp; Wave '+n+'</small><h1>Weapon Forge</h1></div>'+
   '<div class="bank" id="balance"></div></header><div class="workbench"><div class="benchMain">'+
@@ -130,6 +130,7 @@ function forgeSheet(ids,n,loan,set,back,selected=0){
  function render(note=''){
   const id=ids[pos],g=guns[id],fit=fittingsFor(id,loan),r=fit.rank,cost=rankCosts[r],borrowed=loan?.id===id;
   const [skill,desc]=masterwork[id];
+  const unlock=r===0?sockets.rail[3][0]:r<4?sockets.core[r][0]:skill;
   $('#balance').innerHTML=stamp('ember')+'<b>'+forge.embers+'</b> Embers';
   $('#forgeTabs').innerHTML=ids.map((k,j)=>'<button data-pos="'+j+'" aria-pressed="'+(pos===j)+'"><small>'+(j?'Secondary':'Primary')+'</small>'+guns[k].name+'</button>').join('');
   canvas.setAttribute('aria-label',g.name+' with '+sockets.rail[fit.rail][0]+' and '+sockets.core[fit.core][0]+'. Drag to rotate.');
@@ -137,14 +138,14 @@ function forgeSheet(ids,n,loan,set,back,selected=0){
    '</div><div><small>Reload</small>'+(g.reload/rankReload(fit)).toFixed(2)+' s</div><div><small>Rank</small>'+grade[r]+'</div>';
   $('#forgeLevel').innerHTML='<div class="rankRow"><span class="gradeBar" aria-label="Rank '+r+' of 5">'+
     rankCosts.map((_,j)=>'<i class="'+(j<r?'filled':'')+'"></i>').join('')+'</span>'+
-    '<small>'+(r<5?'Per rank &nbsp; +5% damage · +3% reload speed':'+25% damage · +15% reload speed')+'</small></div>'+ 
-    (r<5?'<button class="smithUpgrade" id="temper" '+(forge.embers<cost?'disabled':'')+'>Upgrade to '+grade[r+1]+'<span>'+stamp('ember')+cost+'</span></button>':
+    '<small>'+(r<5?'Per rank · +5% damage · +3% reload speed':'+25% damage · +15% reload speed')+'</small></div>'+ 
+    (r<5?'<button class="smithUpgrade" id="temper" aria-label="Upgrade to rank '+grade[r+1]+' for '+cost+' Embers. Unlock '+unlock+'" '+(forge.embers<cost?'disabled':'')+'>Upgrade '+grade[r+1]+' · '+unlock+'<span>'+stamp('ember')+cost+'</span></button>':
      '<div class="mastered">'+stamp('trophy')+' Masterwork</div>')+
     '<p class="signature"><b>Rank V &nbsp; · &nbsp; '+skill+'</b> &nbsp;'+desc+'</p>';
   $('#mounts').innerHTML=group('rail',fit,false)+group('core',fit,borrowed);
-  const loanCopy=loan?sockets.core[loan.core][0]+' on '+guns[loan.id].name+' lasts for wave '+n+' only.':r<sockets.core[trial][2]?'Try a locked core for one wave.':'Tap a fitted part to remove it.';
+  const loanCopy=loan?sockets.core[loan.core][0]+' on '+guns[loan.id].name+' lasts for wave '+n+' only.':r<sockets.core[trial][2]?'Try a core for one wave.':'Tap a fitted part to remove it.';
   $('#forgeNote').textContent=!forgeSaved?'Storage unavailable. Changes last for this session.':note||
-   ('Ranks and parts carry over between Siege runs. '+loanCopy);
+   ('Ranks and parts persist across Siege runs. '+loanCopy);
   panel.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{
    pos=+b.dataset.pos;focusKey='[data-pos="'+pos+'"]';rotation=0;render()
   });
@@ -163,9 +164,8 @@ function forgeSheet(ids,n,loan,set,back,selected=0){
    clack(fit[key]===v?.88:1.47);render(item[0]+(fit[key]===v?' removed.':' fitted to '+g.name+'. Stays across Siege runs.'))
   });
   if(cost)$('#temper').onclick=()=>{
-   if(locked||state!=='forge'||!upgradeWeapon(id))return;
-   locked=true;setTimeout(()=>locked=false,340);
-   const unlock=r===0?sockets.rail[3][0]:r<4?sockets.core[r][0]:skill;
+   if(purchaseLock||state!=='forge'||!upgradeWeapon(id))return;
+   purchaseLock=true;setTimeout(()=>purchaseLock=false,340);
    if(borrowed&&r+1>=sockets.core[loan.core][2]){
     fitWeapon(id,'core',loan.core);loan=null;set(null)
    }

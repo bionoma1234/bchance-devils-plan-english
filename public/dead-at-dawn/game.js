@@ -102,17 +102,17 @@ const sockets={
   ['Standard','Original handling',0],
   ['Stabilizer','28% less recoil',0],
   ['Quickdraw','25% faster aim and draw',0],
-  ['Focus sight','28% tighter spread and +15% headshot damage',1]
+  ['Focus sight','−28% spread, +15% headshot damage',1]
  ],
  core:[
   ['Empty','No elemental pulse',0],
-  ['Arc coil','Shock a second enemy within 6 m',2],
+  ['Arc coil','Shock a nearby foe within 6 m',2],
   ['Ember cell','Blast and ignite a 3 m area',3],
-  ['Frost cell','Slow enemies within 4 m for 2 s',4]
+  ['Frost cell','Slow nearby foes for 2 s · 4 m',4]
  ]
 };
 const masterwork=[
- ['Drumbeat','Every fifth shot deals 50% more damage.'],
+ ['Drumbeat','Every fifth shot in a magazine deals 50% more damage.'],
  ['Mercy','Headshots restore 3 HP.'],
  ['Throughline','Piercing hits after the first deal 40% more damage.'],
  ['Quiver','Headshots return a bolt to your reserves.'],
