@@ -1,17 +1,74 @@
 // Mechanisms are separate rigid meshes. Each pose is evaluated against the same
 // magazine, shot clock and reload clock used for combat.
 const guns=[
- ['Vesper','Drum rifle','A brass flywheel turns one notch per shot. Hold fire for a steady stream.',18,126,26,460,1.75,.014,.062,0xbf2737,'auto'],
- ['Wayward','Slide pistol','The entire casing slides back. Quick, accurate shots with a short reload.',10,100,43,310,1.08,.009,.085,0x47ad9e,'semi'],
- ['Hymnal','Strip rifle','A sideways clip feeds heavy rounds that pierce every enemy in their path.',6,60,95,128,1.68,.003,.108,0x466999,'pierce'],
- ['Thorn','Repeating bow','A side rack feeds a spring bow. Bolts pierce foes and pin into stone.',7,63,74,172,1.52,.007,.071,0xe7d6ad,'bolt'],
- ['Switchback','Shuttle SMG','Two rows of cartridges shuttle across the receiver at blistering speed.',24,168,15,900,1.6,.028,.037,0xe48a39,'auto'],
- ['Molar','Lever rifle','A toothed lever lifts after each hit. Its hollow slugs detonate on impact.',5,45,65,112,1.88,.006,.127,0xea897b,'blast'],
- ['Triptych','Triple scattergun','Three hinged chambers. Each trigger pull fires a tight cluster of six pellets.',3,39,19,195,1.62,.082,.124,0x875083,'scatter'],
- ['Vigil','Burst carbine','A side hatch spits out brass. Each squeeze sends a three-round burst.',21,147,24,760,1.48,.012,.045,0x57715e,'burst'],
- ['Dynamo','Arc cannon','Twin cells power a sustained electric arc that jumps between nearby enemies.',36,216,15,660,1.95,.009,.026,0x32868a,'arc'],
- ['Last Rites','Double barrel','Break open the twin barrels to replace the shells. Ten pellets per blast.',2,36,21,150,1.43,.12,.168,0xae5331,'scatter']
+ ['Vesper','Drum rifle','The first shots climb straight. Hold fire and the drum pulls right, then left.',18,126,26,460,1.75,.014,.062,0xbf2737,'auto'],
+ ['Wayward','Slide pistol','A quick draw and a short kick to the right. Let the slide settle between taps.',10,100,43,310,1.08,.009,.085,0x47ad9e,'semi'],
+ ['Hymnal','Strip rifle','Heavy rounds pierce a line of enemies. The scope lifts almost straight up.',6,60,95,128,1.68,.003,.108,0x466999,'pierce'],
+ ['Thorn','Repeating bow','A quiet bow with a soft sideways flick. Bolts pierce foes and pin into stone.',7,63,74,172,1.52,.007,.071,0xe7d6ad,'bolt'],
+ ['Switchback','Shuttle SMG','Fast to shoulder. The first rounds pull left, then sweep right in sustained fire.',24,168,15,900,1.6,.028,.037,0xe48a39,'auto'],
+ ['Molar','Lever rifle','Explosive slugs kick up and left. The sight settles as the lever cycles.',5,45,65,112,1.88,.006,.127,0xea897b,'blast'],
+ ['Triptych','Triple scattergun','Six pellets per shot. The three chambers kick left, right, then straight up.',3,39,19,195,1.62,.082,.124,0x875083,'scatter'],
+ ['Vigil','Burst carbine','Short, tight bursts climb right, then nudge left on the third round.',21,147,24,760,1.48,.012,.045,0x57715e,'burst'],
+ ['Dynamo','Arc cannon','The beam drifts in a small oval as it chains between nearby enemies.',36,216,15,660,1.95,.009,.026,0x32868a,'arc'],
+ ['Last Rites','Double barrel','Ten pellets per blast. The first barrel kicks right, the second kicks left.',2,36,21,150,1.43,.12,.168,0xae5331,'scatter']
 ].map(([name,kind,desc,cap,stock,dmg,rpm,reload,spread,kick,color,mode],id)=>({name,kind,desc,cap,stock,dmg,rpm,reload,spread,kick,color,mode,id,pellets:id===9?10:id===6?6:1}));
+// Per-weapon handling. Timing in seconds, sight field of view as a fraction
+// of base FOV, recoil in milliradians [right, up] before shouldering.
+// One sequence is shared by all instances. Only the shot index is per gun.
+function handling(raise,draw,strafe,fov,settle,reset,brace,path){
+ const attack=settle*13;
+ const peak=Math.log(attack/settle)/(attack-settle);
+ const gain=.001/(Math.exp(-settle*peak)-Math.exp(-attack*peak));
+ return {raise:3.89/raise,draw,strafe,fov,settle,attack,reset,brace,path,gain}
+}
+const handlingTable=[
+ // Vesper starts straight, pulls right, then sweeps back left.
+ handling(.075,.339,.59,.71,5.25,.34,.63,[
+  [.6,10],[1.2,12],[2.5,14],[4,15],[6,16],[7,15],[6,14],[3,13],[0,13],
+  [-4,14],[-6,14],[-8,13],[-7,13],[-4,12],[-2,13],[3,14],[5,13],[4,12]]),
+ // Wayward snaps up and to the right with a quick return.
+ handling(.055,.258,.79,.765,11.4,.35,.69,[
+  [3.2,17],[4.6,19],[2.2,18],[-2.5,18],[-3,17],[2,17]]),
+ // Hymnal has a long, almost straight lift and deep magnification.
+ handling(.106,.398,.42,.54,7.15,.68,.56,[
+  [-1.2,29],[1.5,32],[-.8,30],[-1.8,31],[1,30],[.5,29]]),
+ // Thorn releases with a soft sideways flick.
+ handling(.083,.35,.665,.69,9.85,.51,.71,[
+  [-2.8,6],[2.1,5],[-2.5,6.5],[2.8,5.5]]),
+ // Switchback reverses direction in runs of four to six shots.
+ handling(.061,.281,.75,.74,6.6,.244,.71,[
+  [-.6,6],[-2,7],[-3.5,7.5],[-5,8],[-6,9],[-3.5,9],[2,8],[4,8],
+  [6,8.5],[7,9],[5.5,8],[3,8],[-2,7],[-5,8],[-6,8],[-5,7.5],
+  [-2,8],[4,9],[6,8],[5,8],[2,7],[-2,7],[-5,7.5],[-4,8]]),
+ // Molar rolls left as the lever opens.
+ handling(.092,.388,.49,.66,6.54,.795,.72,[
+  [-7.5,31],[-9,34],[-6,33],[-8.5,34],[-6,32]]),
+ // The three Triptych chambers kick left, right, then up.
+ handling(.074,.323,.625,.78,7.4,.63,.75,[[-8,23],[8,24],[0,29]]),
+ // Vigil forms a compact three-point group and resets between bursts.
+ handling(.070,.316,.61,.68,8.3,.19,.62,[[1.6,10],[2.6,11],[-3.8,13]]),
+ // Dynamo traces a shallow oval while the cells alternate.
+ handling(.080,.367,.52,.725,8.85,.27,.57,[
+  [1.3,3],[2.7,3.5],[2.4,4],[.8,5],[-1.6,5.5],[-2.8,5],[-2.5,4],[-.7,3.5]]),
+ // Last Rites recoils away from the barrel that fired.
+ handling(.088,.375,.56,.80,5.9,.78,.76,[[11,39],[-12,43]])
+];
+for(let g of guns)g.handle=handlingTable[g.id];
+// Fixed, evenly spaced pellet groups turn with each chamber. The center
+// pellet always lands on the reticle. Build the rings once at startup.
+for(let g of guns)if(g.pellets>1){
+ g.groups=Array.from({length:g.cap},(_,step)=>{
+  let rays=[[0,0]];
+  function ring(n,r,angle){
+   for(let j=0;j<n;j++){
+    let t=angle+j*T/n+step*1.21;rays.push([r*cos(t),r*sin(t)])
+   }
+  }
+  if(g.pellets===6)ring(5,.73,-PI/2);
+  else{ring(3,.39,0);ring(6,.87,PI/6)}
+  return rays
+ })
+}
 const runes=[['Ember','Ignites targets for extra damage over time.'],['Frost','Slows movement and attacks for 2 seconds.'],['Siphon','Recover 4 health per kill.']];
 const dark=0x241827,coal=0x130f1c,steel=0x564659,gold=0xf4a143,light=0xffdf84,brass=0xb26638,wood=0x6d2930,glove=0x432638,silk=0xb71831;
 let models=[],hands={},bulletModel,bowCord,armMesh;

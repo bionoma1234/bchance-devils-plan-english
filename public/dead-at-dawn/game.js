@@ -1,15 +1,71 @@
-const defaults={film:true,bloom:true,water:true,vol:65,mute:false,sens:100,fov:76,quality:'Auto',shake:true,autos:true,fps:false,slots:[0,9],mods:[0,2],best:0};
+const defaults={film:true,bloom:true,water:true,vol:65,mute:false,sens:100,ads:70,fov:76,quality:'Auto',shake:true,autos:true,fps:false,slots:[0,9],mods:[0,2],best:0};
 let opts={...defaults};try{opts={...opts,...JSON.parse(localStorage.deadAtDawnV1||localStorage.bellbreakV1||'{}')}}catch{}
 function save(){try{localStorage.deadAtDawnV1=JSON.stringify(opts)}catch{}}
 let state='menu',practice=false,mouse=false,aim=false,locked=false,pressed=false,touchMode=false,initialized=false;
 let keys={},joy=[0,0],P,shots=[],numbers=[],splinters=[],traces=[],flashes=[],reload=null,swapping=null,kit=[],slot=0,muzzle,cinema=0,clock=0,wave=0,queue=[],next=0,roundEnd=0,score=0,kills=0,shotCount=0,connections=0,critical=0;
 let time=0,pop='',popTime=0,hitTime=0,hitColor='',hitType='',lastKO=0,streak=0,hitDmg=0,shotKick=0,flash=0,banner='',bannerTime=0,shake=0,wound=0,hurtDir=0,zoom=0,inspect=0,swayX=0,swayY=0,moveSpeed=0,stride=0,autodelay=0;
 let damageMult=1,speedMult=1,rateMult=1,loadMult=1,rangeIndex=0,gunVP,globalId=0;
-const action=()=>kit[slot],gun=()=>guns[action().id],eye=()=>[P.x,1.58+P.h+sin(stride*2)*moveSpeed*.022,P.z];
-const vec=()=>[sin(P.yaw)*cos(P.pitch+P.rise),sin(P.pitch+P.rise),-cos(P.yaw)*cos(P.pitch+P.rise)];
+const action=()=>kit[slot],gun=()=>guns[action().id],eye=()=>[P.x,1.58+P.h+sin(stride*2)*moveSpeed*.022*(1-.92*zoom),P.z];
+// Keep player input separate from the recoil layer. Both the camera and
+// hit test sample exactly these angles, including during recovery.
+const viewYaw=()=>P.yaw+P.drift,viewPitch=()=>P.pitch+P.rise;
+function vec(){
+ let pitch=viewPitch(),yaw=viewYaw(),flat=cos(pitch);
+ return [sin(yaw)*flat,sin(pitch),-cos(yaw)*flat]
+}
+// Match the speed of reticle movement near the center through each optic.
+// With Vesper as the reference, a narrower scope takes smaller angular steps.
+function calibrateSights(){
+ const half=opts.fov*PI/360,ref=Math.tan(guns[0].handle.fov*half);
+ for(let g of guns)g.handle.scale=Math.tan(g.handle.fov*half)/ref
+}
+calibrateSights();
+function lookSpeed(){return lerp(opts.sens,opts.ads*gun().handle.scale,zoom)}
+function updateSight(dt,h){
+ const target=aim&&!reload&&!swapping&&!inspect?1:0;
+ if(target!==P.sight){
+  if(target&&zoom<.3)mixFX.handle('aim');
+  P.sight=target;
+  // Reverse immediately on short taps without an overshoot.
+  P.sightVelocity=0
+ }
+ if(zoom===target)return;
+ const k=target?h.raise:58,x=zoom-target,b=P.sightVelocity+k*x,s=Math.exp(-k*dt);
+ zoom=target+(x+b*dt)*s;P.sightVelocity=(P.sightVelocity-k*b*dt)*s;
+ if(abs(zoom-target)<.0001){zoom=target;P.sightVelocity=0}
+}
+// Two exponential components give a short rise and a longer return.
+// They sum across shots and need no per-frame history or spring substeps.
+function recoverKick(dt){
+ let h=P.recoil;
+ if(!h)return;
+ let long=Math.exp(-dt*h.settle),fast=Math.exp(-dt*h.attack);
+ P.lift*=long;P.side*=long;P.liftStart*=fast;P.sideStart*=fast;
+ P.rise=P.lift-P.liftStart;P.drift=P.side-P.sideStart;
+ if(abs(P.lift)+abs(P.side)<.000004)resetKick()
+}
+function resetKick(){
+ P.lift=P.side=P.liftStart=P.sideStart=P.rise=P.drift=0;P.recoil=null
+}
+function recoil(a,g,step){
+ const h=g.handle,pt=h.path[step],size=h.gain*lerp(1,h.brace,zoom);
+ const y=pt[1]*size,x=pt[0]*size;
+ P.recoil=h;
+ P.lift+=y;P.side+=x;P.liftStart+=y;P.sideStart+=x;
+ // The sight starts its travel after firing. Catch up the fraction of
+ // this simulation step past the scheduled shot of an automatic weapon.
+ const over=clamp(-a.cool,0,1/90);
+ if(over>0){
+  const slow=1-Math.exp(-over*h.settle),fast=1-Math.exp(-over*h.attack);
+  P.lift-=y*slow;P.side-=x*slow;P.liftStart-=y*fast;P.sideStart-=x*fast;
+  P.rise=P.lift-P.liftStart;P.drift=P.side-P.sideStart
+ }
+ const f=g.kick*lerp(1,h.brace,zoom);
+ shotKick=min(.25,shotKick+f);shake=max(shake,f*.54)
+}
 const distance=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const currentMod=()=>action().mod;
-const wpn=(id,mod=0)=>({id,mod,ammo:guns[id].cap,stock:guns[id].stock,cool:0,age:3,burst:0});
+const wpn=(id,mod=0)=>({id,mod,ammo:guns[id].cap,stock:guns[id].stock,cool:0,age:3,burst:0,pattern:0});
 function announce(s,t=1.75){banner=s;bannerTime=t}
 function message(s,d=1.36){pop=s;popTime=d}
 function clearEffects(){shots=[];numbers=[];splinters=[];traces=[];flashes=[];power.length=0;scars.length=0;enemies.length=0;
@@ -24,9 +80,9 @@ const doors=[[0,-15.7],[-5.4,-14.4],[6.6,-15.64],[10,-6.1],[-10,-7.4],[10.8,1.7]
 function start(pr,br=false,drop=0){
  royale=br;equipWorld(br);
  practice=pr;time=clock=wave=score=kills=shotCount=critical=connections=streak=roundEnd=next=0;damageMult=speedMult=rateMult=loadMult=1;
- P={x:0,z:11.4,h:0,vy:0,pitch:0,yaw:0,rise:0,hp:100,max:100,cd:0,dash:0,mx:0,mz:0,inv:0,vx:0,vz:0};
+ P={x:0,z:11.4,h:0,vy:0,pitch:0,yaw:0,rise:0,drift:0,sight:0,sightVelocity:0,turnX:0,turnY:0,recoil:null,hp:100,max:100,cd:0,dash:0,mx:0,mz:0,inv:0,vx:0,vz:0};
  kit=pr?guns.map(g=>wpn(g.id,opts.mods[0])):opts.slots.map((id,j)=>wpn(id,opts.mods[j]));
- slot=pr?opts.slots[0]:0;clearEffects();if(br){startRoyale(drop);play();return}setupProps();
+ slot=pr?opts.slots[0]:0;resetKick();clearEffects();if(br){startRoyale(drop);play();return}setupProps();
  if(pr){queue=[];targets.forEach(([x,z,j],k)=>{spawn(j,x,z,true);enemies[k].anchor=x;enemies[k].rail=k===3?1.37:k===4?.84:0});announce('Firing range',1.7)}
  else newWave();
  play()
@@ -37,7 +93,7 @@ function newWave(){
  let count=[0,5,8,11,14,10][wave];
  for(let i=0;i<count;i++)queue.push(wave>=3&&i%5===3?2:wave>=2&&i%3===1?1:0);
  if(wave>1){
- for(let w of kit){let g=guns[w.id];w.stock=min(g.stock,w.stock+Math.ceil(g.stock*.3));let n=min(g.cap-w.ammo,w.stock);w.ammo+=n;w.stock-=n;w.burst=0}
+ for(let w of kit){let g=guns[w.id];w.stock=min(g.stock,w.stock+Math.ceil(g.stock*.3));let n=min(g.cap-w.ammo,w.stock);w.ammo+=n;w.stock-=n;w.burst=w.pattern=0}
  reload=swapping=null;P.hp=min(P.max,P.hp+22)
  }
  next=.5;for(let i=0;i<(wave===5?2:3);i++)releaseEnemy(i);
@@ -59,11 +115,11 @@ const perks=[
 ];
 function requestSwap(k){
  if(state!=='play'||swapping||k===slot||k<0||k>=kit.length)return;
- action().burst=0;swapping={t:0,k};reload=null;autodelay=0;inspect=0;cancelTrigger();mixFX.handle('stow')
+ action().burst=0;swapping={t:0,k,d:guns[kit[k].id].handle.draw};reload=null;autodelay=0;inspect=0;cancelTrigger();mixFX.handle('stow')
 }
 function requestReload(auto=false){
  if(state!=='play'||swapping||reload)return;
- let a=action(),g=gun();if(a.ammo>=g.cap){if(!auto){inspect=1.08;mixFX.handle('check')};return}
+ let a=action(),g=gun();if(a.ammo>=g.cap){if(!auto&&!aim){inspect=1.08;mixFX.handle('check')};return}
  if(!practice&&a.stock<=0){message('Out of ammo  ·  Switch weapons');clack(2);return}
  cancelTrigger();inspect=0;autodelay=0;a.burst=0;reload={t:0,d:g.reload/loadMult,id:g.id,old:a.ammo,stage:0};mixFX.reloadStage(g,0)
 }
@@ -84,16 +140,16 @@ function tryShot(edge=false){
  if(!pressed&&!a.burst&&!(mouse&&hold))return;
  if(g.mode==='burst'&&!a.burst)a.burst=3;
  if(a.burst)a.burst--;
- inspect=0;cancelTrigger();fireGun();
+ inspect=0;cancelTrigger();if(edge)a.cool=0;fireGun();
  // Only carry over sub-frame timing for continuous fire.
- a.cool=(edge?0:a.cool)+60/(g.rpm*rateMult)+(g.mode==='burst'&&!a.burst?.21:0);
+ a.cool+=60/(g.rpm*rateMult)+(g.mode==='burst'&&!a.burst?.21:0);
  if(!a.ammo){a.burst=0;autodelay=.32}
 }
 function armsTick(dt){
  if(pressed&&triggerUntil>=0&&time>triggerUntil)cancelTrigger();
  let a=action(),g=gun();
  for(let w of kit){w.cool=max(-dt,w.cool-dt);w.age+=dt}
- if(swapping){swapping.t+=dt/.365;if(swapping.t>=.49&&slot!==swapping.k){slot=swapping.k;mixFX.handle('draw');if(practice)message(gun().name+'   ·   '+gun().kind,1)}
+ if(swapping){swapping.t+=dt/swapping.d;if(swapping.t>=.49&&slot!==swapping.k){slot=swapping.k;action().pattern=0;shotKick=0;mixFX.handle('draw');if(practice)message(gun().name+'   ·   '+gun().kind,1)}
  if(swapping.t<1)return;swapping=null;a=action();g=gun()}
  if(reload){
  let r=reload;r.t+=dt/r.d;
@@ -102,7 +158,7 @@ function armsTick(dt){
  if(r.stage===1&&r.t>.51){r.stage++;let n=practice?g.cap-a.ammo:min(g.cap-a.ammo,a.stock);a.ammo+=n;if(!practice)a.stock-=n;mixFX.reloadStage(g,2)}
  if(r.stage===2&&r.t>.746){r.stage++;mixFX.reloadStage(g,3)}
  if(r.stage===3&&r.t>.89){r.stage++;mixFX.reloadStage(g,4)}
- if(r.t<1)return;reload=null
+ if(r.t<1)return;reload=null;a.pattern=0
  }
  if(!a.ammo){
  if(!autodelay)autodelay=.28;
@@ -116,24 +172,53 @@ function armsTick(dt){
  tryShot();
  if(triggerUntil<0)pressed=false
 }
-function boxHit(o,v,b){
- let lo=0,hi=160;
- for(let j=0;j<3;j++){let c=j===0?b.x:j===1?b.h*.5:b.z,h=j===0?b.w:j===1?b.h*.5:b.d;
- if(abs(v[j])<1e-7){if(abs(o[j]-c)>h)return Infinity;continue}
- let t=(c-h-o[j])/v[j],u=(c+h-o[j])/v[j];lo=max(lo,min(t,u));hi=min(hi,max(t,u));if(hi<lo)return Infinity}
+// Test the two horizontal slabs first. Most rays miss a wall by
+// width or depth alone. Zero marks a ray parallel to that pair of faces.
+function boxHit(o,ix,iy,iz,b,limit){
+ let lo=0,hi=limit;
+ if(ix){
+  const w=ix>0?b.w:-b.w;
+  let x=(b.x-w-o[0])*ix,X=(b.x+w-o[0])*ix;
+  if(x>lo)lo=x;if(X<hi)hi=X;
+  if(hi<lo)return Infinity
+ }else if(abs(o[0]-b.x)>b.w)return Infinity;
+ if(iz){
+  const d=iz>0?b.d:-b.d;
+  let z=(b.z-d-o[2])*iz,Z=(b.z+d-o[2])*iz;
+  if(z>lo)lo=z;if(Z<hi)hi=Z;
+  if(hi<lo)return Infinity
+ }else if(abs(o[2]-b.z)>b.d)return Infinity;
+ if(iy){
+  let y=((iy>0?0:b.h)-o[1])*iy,Y=((iy>0?b.h:0)-o[1])*iy;
+  if(y>lo)lo=y;if(Y<hi)hi=Y;
+  if(hi<lo)return Infinity
+ }else if(abs(o[1]-b.h*.5)>b.h*.5)return Infinity;
  return lo
 }
 function raySolid(o,v,limit=125){
  let t=limit,b=null;
  if(v[1]<-.0001)t=min(t,-o[1]/v[1]);
- for(let list of [walls,crates])for(let a of list){
- if(a.hp<=0)continue;
- let n=boxHit(o,v,a);if(n<t){b=a;t=n}
+ // Precompute reciprocals once per ray, including for shotgun pellets.
+ const ix=abs(v[0])<1e-7?0:1/v[0],iy=abs(v[1])<1e-7?0:1/v[1],iz=abs(v[2])<1e-7?0:1/v[2];
+ let far=min(t,160);
+ for(let i=0;i<2;i++){
+  const list=i?crates:walls;
+  for(let j=0;j<list.length;j++){
+   const a=list[j];if(a.hp<=0)continue;
+   const n=boxHit(o,ix,iy,iz,a,far);
+   // Do not replace an equal endpoint or a tied hit due to rounding.
+   if(n<t-1e-12){b=a;t=far=n}
+  }
  }
  return {t,b}
 }
 function los(p,q){let d=sub(q,p),l=hypot(...d);return raySolid(p,times(d,1/(l||1)),l).t>=l-.05}
-function sphereHit(o,v,p,r){let a=sub(p,o),u=dot(a,v),disc=r*r-dot(a,a)+u*u;return disc>=0&&u>0?max(.001,u-sqrt(disc)):Infinity}
+function sphereHit(v,x,y,z,r){
+ const u=x*v[0]+y*v[1]+z*v[2];
+ if(u<=0)return Infinity;
+ const disc=r*r-(x*x+y*y+z*z-u*u);
+ return disc>=0?max(.001,u-sqrt(disc)):Infinity
+}
 function point(e,h=1){return [e.x,e.y+e.s*h,e.z]}
 function floatNum(e,n,crit,origin=point(e,1.65)){
  let same=numbers.find(k=>k.id===e.id&&k.t>.51);
@@ -170,8 +255,8 @@ function bit(p,v,t,size,color,long=1,gravity=10,casing=0){
 }
 function burst(p,n,c,s){for(let i=0;i<n;i++)bit(p,[rnd(-s,s),rnd(0,s),rnd(-s,s)],rnd(.21,.83),rnd(.019,.079),c,rnd(.4,3))}
 function eject(d=1,shell=false){
- let p=at(M(...eye(),P.pitch,-P.yaw),.17,-.19,-.55);
- let v=[cos(P.yaw)*d*rnd(1.5,3.6),rnd(1.46,2.58),sin(P.yaw)*d*2.66];
+ let yaw=viewYaw(),p=at(M(...eye(),viewPitch(),-yaw),.17,-.19,-.55);
+ let v=[cos(yaw)*d*rnd(1.5,3.6),rnd(1.46,2.58),sin(yaw)*d*2.66];
  bit(p,v,1.26,shell?.059:.035,shell?0xff4132:0xffb233,2.55,10,shell?2:1)
 }
 function impact(p,b,v,n,bolt=false){
@@ -197,28 +282,62 @@ function explosion(p,r,dmg){
 function trace(a,b,arc=false,t=.073){traces.push({a,b,arc,t,max:t});if(traces.length>54)traces.shift()}
 function fireGun(){
  if(royale){P.sound=time+(gun().id===3?.18:1.48);BR.heal=0}
- const a=action(),g=gun(),o=eye(),dir=vec(),right=[cos(P.yaw),0,sin(P.yaw)],up=cross(right,dir);
- let count=g.pellets,connected=false,crit=false,spread=g.spread*(1-zoom*(count>1?.23:.77))*(1+moveSpeed*.32+shotKick);
- a.age=0;a.ammo--;shotCount++;flash=.094;boom(g);if(count===1&&![3,8].includes(g.id))eject(g.id===7?-1:1);
+ const a=action(),g=gun(),h=g.handle,o=eye(),dir=vec(),yaw=viewYaw(),pitch=viewPitch();
+ const count=g.pellets,wide=count>1,spread=g.spread*lerp(1,wide?.72:0,zoom)*(1+moveSpeed*.32+shotKick);
+ let step=wide?g.cap-a.ammo:a.age>h.reset?0:a.pattern;
+ if(g.mode==='burst')step=2-a.burst;
+ step%=h.path.length;a.pattern=(step+1)%h.path.length;
+ let connected=false,crit=false;
+ const start=at(M(...o,pitch,-yaw),lerp(.162,0,zoom),-.197,-1.34);
+ const right=wide||g.id===4&&spread>0?[cos(yaw),0,sin(yaw)]:null,up=right&&cross(right,dir);
+ const group=wide?g.groups[step]:null,through=g.mode==='pierce'||g.mode==='bolt';
+ a.age=0;a.ammo--;shotCount++;flash=.094;boom(g);if(count===1&&g.id!==3&&g.id!==8)eject(g.id===7?-1:1);
  for(let l=0;l<count;l++){
- let r=l===0&&g.id!==4?0:sqrt(random())*spread,ang=random()*T;
- let v=norm(add(dir,add(times(right,r*cos(ang)),times(up,r*sin(ang))))),block=raySolid(o,v),end=block.t,stop=false;
- let hits=[];
+ let v=dir;
+ if(l||g.id===4&&spread>0&&step>0){
+  let dx,dz;
+  if(group){dx=group[l][0]*spread;dz=group[l][1]*spread}
+  else{
+   // Only the unshouldered SMG has a broad cone. Its first round
+   // remains true and sustained fire follows the same sequence.
+   let phase=step*2.399963,rad=spread*min(.86,.21+.094*step);
+   dx=rad*cos(phase);dz=rad*sin(phase)
+  }
+  v=norm([dir[0]+right[0]*dx+up[0]*dz,dir[1]+up[1]*dz,dir[2]+right[2]*dx+up[2]*dz])
+ }
+ let block=raySolid(o,v),end=block.t,stop=false;
+ // Only piercing weapons need a sorted list. A single-hit round keeps
+ // one nearest target, even on a shotgun shot into a crowded street.
+ let hits=through?[]:null,closest=null,critHead=false;
  for(let e of enemies){if(e.dead||e.appear<.13)continue;
- let head=sphereHit(o,v,point(e,royale?1.5:1.39),e.s*(royale?.354:.495)),body=sphereHit(o,v,point(e,royale?.809:.702),e.s*(royale?.503:.58)),t=min(head,body);
- if(t<end)hits.push({e,t,head:head<body})}
- hits.sort((a,b)=>a.t-b.t);
- for(let h of hits){
- let p=add(o,times(v,h.t)),n=g.dmg*damageMult*(h.head?1.85:1)*(count>1?clamp(1.25-h.t*.043,.33,1):1);
- hurt(h.e,n,h.head,currentMod(),v);connected=true;crit||=h.head;
- burst(p,h.head?7:4,h.head?0xffd575:0xff4a51,2.84);flareAt(p,.12,.57,'255,108,60');
+ let x=e.x-o[0],z=e.z-o[2],y=e.y-o[1],s=e.s;
+ let head=sphereHit(v,x,y+s*(royale?1.5:1.39),z,s*(royale?.354:.495)),
+     body=sphereHit(v,x,y+s*(royale?.809:.702),z,s*(royale?.503:.58)),t=min(head,body);
+ if(t>=end)continue;
+ if(through)hits.push({e,t,head:head<body});
+ else{end=t;closest=e;critHead=head<body}
+ }
+ if(through)hits.sort((a,b)=>a.t-b.t);
+ for(let i=0;i<(through?hits.length:closest?1:0);i++){
+ let foe=through?hits[i].e:closest,range=through?hits[i].t:end,isHead=through?hits[i].head:critHead;
+ let p=add(o,times(v,range)),n=g.dmg*damageMult*(isHead?1.85:1)*(count>1?clamp(1.25-range*.043,.33,1):1);
+ hurt(foe,n,isHead,currentMod(),v);connected=true;crit||=isHead;
+ burst(p,isHead?7:4,isHead?0xffd575:0xff4a51,2.84);flareAt(p,.12,.57,'255,108,60');
  if(g.mode==='arc'){
- let from=h.e,seen=new Set([h.e]);
+ let from=foe,source=point(foe);
  for(let j=0;j<2;j++){
- let near=enemies.filter(e=>!e.dead&&!seen.has(e)&&distance(from,e)<6&&los(point(from),point(e))).sort((a,b)=>distance(from,a)-distance(from,b))[0];if(!near)break;
- trace(point(from),point(near),true,.14);hurt(near,n*.58,false,currentMod());from=near;seen.add(near)
+  let near=null,target=null,best=36;
+  for(let e of enemies){
+   if(e.dead||e===foe||e===from)continue;
+   const dx=from.x-e.x,dz=from.z-e.z,d2=dx*dx+dz*dz;
+   if(d2>=best)continue;
+   const tip=point(e);
+   if(los(source,tip)){near=e;target=tip;best=d2}
+  }
+  if(!near)break;
+  trace(source,target,true,.14);hurt(near,n*.58,false,currentMod());from=near;source=target
  }}
- if(g.mode!=='pierce'&&g.mode!=='bolt'){end=h.t;stop=true;break}
+ if(!through)stop=true
  }
  let p=add(o,times(v,end));if(!stop&&end<120){
  impact(p,block.b,v,g.dmg*damageMult,g.id===3);
@@ -230,12 +349,11 @@ function fireGun(){
  }
  }
  if(g.mode==='blast'&&end<120){let c=add(p,times(v,-.16));explosion(c,3.1,47*damageMult);burst(c,22,0xff8139,5);flareAt(c,.38,2.28);if(!(block.b?.type==='keg'&&block.b.hp<=0))crack('keg',c)}
- let start=at(M(...o,P.pitch+P.rise,-P.yaw),zoom>.55?.014:.162,-.197,-1.34);
  if(g.id===3)trace(start,p,false,.135);
  else if(l<4)trace(start,p,g.id===8,g.id===8?.116:.061)
  }
  if(connected){connections++;hitSnd(crit);if(royale&&crit)BR.headflash=.18}
- let f=g.kick*(1-zoom*.31);shotKick=min(.25,shotKick+f);P.rise=min(.097,P.rise+f*.24);shake=max(shake,f*.54)
+ recoil(a,g,step)
 }
 function collide(p,r){
  let w=royale?42:15.8,d=royale?42:17.64;p.x=clamp(p.x,-w+r,w-r);p.z=clamp(p.z,-d+r,d-r);
@@ -250,10 +368,20 @@ function dash(){
 }
 function playerTick(dt){
  let x=Number(!!keys.KeyD)-Number(!!keys.KeyA)+joy[0],z=Number(!!keys.KeyW)-Number(!!keys.KeyS)-joy[1],d=max(1,hypot(x,z));
- if(edgeTurn)P.yaw+=edgeTurn*dt*2.53*(1-zoom*.46);
- if(keys.ArrowRight||keys.ArrowLeft)P.yaw+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*dt*2.16*(1-.5*zoom);
- if(keys.ArrowUp||keys.ArrowDown)P.pitch=clamp(P.pitch+((keys.ArrowUp?1:0)-(keys.ArrowDown?1:0))*dt*1.46,-1.37,1.37);
- let speed=(royale&&BR.heal>0?.58:1)*(keys.ShiftLeft||keys.ShiftRight?7.32:5.27)*speedMult*(1-zoom*.448);
+ const h=gun().handle;
+ updateSight(dt,h);recoverKick(dt);
+ if(edgeTurn||keys.ArrowRight||keys.ArrowLeft||keys.ArrowUp||keys.ArrowDown){
+  const speed=lookSpeed()*.01;
+  if(edgeTurn)P.yaw+=edgeTurn*dt*2.53*speed;
+  // Short key presses make tiny corrections. A sustained turn reaches
+  // normal speed in 110 ms. Releasing a key stops movement immediately.
+  const horizontal=+!!keys.ArrowRight-+!!keys.ArrowLeft,vertical=+!!keys.ArrowUp-+!!keys.ArrowDown;
+  P.turnX=horizontal?horizontal*min(.11,dt+max(0,horizontal*P.turnX)):0;
+  P.turnY=vertical?vertical*min(.11,dt+max(0,vertical*P.turnY)):0;
+  if(horizontal)P.yaw+=horizontal*dt*speed*lerp(.34,2.16,smooth(abs(P.turnX)/.11));
+  if(vertical)P.pitch=clamp(P.pitch+vertical*dt*speed*lerp(.245,1.46,smooth(abs(P.turnY)/.11)),-1.38,1.38)
+ }else P.turnX=P.turnY=0;
+ let speed=(royale&&BR.heal>0?.58:1)*(keys.ShiftLeft||keys.ShiftRight?7.32:5.27)*speedMult*lerp(1,h.strafe,zoom);
  P.vx=lerp(P.vx,(x*cos(P.yaw)+z*sin(P.yaw))*speed/d,1-Math.exp(-dt*20));
  P.vz=lerp(P.vz,(x*sin(P.yaw)-z*cos(P.yaw))*speed/d,1-Math.exp(-dt*20));
  P.cd=max(0,P.cd-dt);P.dash=max(0,P.dash-dt);P.inv=max(0,P.inv-dt);
@@ -262,9 +390,7 @@ function playerTick(dt){
  moveSpeed=clamp(hypot(P.vx,P.vz)*.158);let before=floor(stride/PI);stride+=min(dt*moveSpeed*12,hypot(P.x-oldX,P.z-oldZ)*1.9);
  if(floor(stride/PI)!==before&&P.h===0&&P.dash<=0)mixFX.step();
  P.vy-=dt*20;P.h+=P.vy*dt;if(P.h<=0){if(P.vy< -3)mixFX.step(true);P.h=0;P.vy=0}
- let decay=Math.exp(-dt*11.5);shotKick*=decay;P.rise*=Math.exp(-dt*7.12);swayX*=decay;swayY*=decay;
- if(aim&&!reload&&!swapping&&!inspect&&zoom<.01&&dt>0)mixFX.handle('aim');
- zoom=lerp(zoom,aim&&!reload&&!swapping&&!inspect?1:0,1-Math.exp(-dt*(aim?31:35)));
+ let decay=Math.exp(-dt*16);shotKick*=Math.exp(-dt*(6+h.settle*.8));swayX*=decay;swayY*=decay;
  for(let i=power.length-1;i>=0;i--)if(distance(power[i],P)<1.31){
  let a=power[i];if(royale&&a.type>=2){if(collectSupply(a))power.splice(i,1);continue}if(a.type){if(P.hp>=P.max)continue;P.hp=min(P.max,P.hp+27);message('+27 health')}
  else{for(let w of kit)w.stock=min(guns[w.id].stock,w.stock+2*guns[w.id].cap);message(practice?'Unlimited reserves':'Ammunition collected')}

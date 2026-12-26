@@ -4,15 +4,16 @@ function paintGun(){
  let a=action(),g=gun(),cyc=clamp(a.age/min(.51,60/g.rpm)),r=reload?.t||0;
  let pull=span(r,0,.25)*(1-span(r,.73,1)),swing=swapping?sin(PI*swapping.t):0,study=sin(inspect*PI/1.08),drop=max(swing,cinema*2*(1-zoom));
  let fov=1.13+clamp(1.35-ratio,0,.9)*.61;
- let steady=1-.954*zoom;
+ let steady=1-zoom;
  let bob=(opts.shake?1:.29)*moveSpeed*steady,sw=sin(stride)*.023*bob;
- let offset=shotKick*(opts.shake?1:.54)*(1-.86*zoom),compact=[1,4].includes(g.id);
+ let offset=shotKick*(opts.shake?1:.54)*(1-.9*zoom),compact=g.id===1||g.id===4;
+ let roll=P.drift*(opts.shake?1:.54)*(1.06-.77*zoom);
  let x=lerp(compact?.257:g.id===0?.362:.318,0,zoom)+sw+(swayX+sin(time*1.92)*.004)*steady-(g.pellets>1?.18:.145)*pull-.152*study;
  let y=lerp(g.id===0?-.333:-.284,-models[g.id].sight,zoom)+cos(stride*2)*.015*bob+(swayY+sin(time*2.32)*.004)*steady+offset*.14+.095*pull-.48*drop+.092*study;
  let z=-.696+(compact?-.018:0)+.071*zoom+offset*.68-.211*pull-.345*study;
- let ax=.087*(1-zoom)+offset*1.11+(g.pellets>1?.193:.261)*pull-.36*drop+.114*study;
- let ay=.221*(1-zoom)+sw+(g.pellets>1?.066:.23)*pull+.754*study;
- let az=-.054*(1-zoom)+sw*1.54+(g.id===8?.765:g.pellets>1?-.17:-.53)*pull-.344*drop+.47*study+sin(cyc*PI)*.026*steady;
+ let ax=.087*steady+offset*1.11+(g.pellets>1?.193:.261)*pull-.36*drop+.114*study;
+ let ay=.221*steady-roll*.4+sw+(g.pellets>1?.066:.23)*pull+.754*study;
+ let az=-.054*steady-roll+sw*1.54+(opts.shake?shake*steady*.13*sin(time*107):0)+(g.id===8?.765:g.pellets>1?-.17:-.53)*pull-.344*drop+.47*study+sin(cyc*PI)*.026*steady;
  if(g.id===3)az+=.07*(1-zoom); if(ratio<.94){x*=.62;ay*=.63;z-=.085}
  gl.clear(gl.DEPTH_BUFFER_BIT);gunVP=proj(fov,ratio,.013);pass(gunVP,[0,0,0],1,flash/.094);
  // Lock Wayward's slide after its last round. Hand off to the reload's
@@ -59,8 +60,8 @@ function drawDebris(){
  if(index){chunkMesh.len=index/10;gl.bindBuffer(gl.ARRAY_BUFFER,chunkMesh.buf);gl.bufferData(gl.ARRAY_BUFFER,b.subarray(0,index),gl.DYNAMIC_DRAW);chunkMesh.draw()}
 }
 function drawGame(){
- const E=eye(),q=(opts.shake?shake:0)*.108*(1-.84*zoom),yaw=P.yaw+sin(time*191)*q,pitch=P.pitch+P.rise+sin(time*129)*q;
- const fov=Number(opts.fov)*PI/180*(1-(gun().id===2?.46:.29)*zoom)+P.dash*.58;
+ const E=eye(),yaw=viewYaw(),pitch=viewPitch();
+ const fov=Number(opts.fov)*PI/180*lerp(1,gun().handle.fov,zoom)+P.dash*.58;
  const lens=1/Math.tan(fov*.5);
  clipSide=sqrt(1+lens*lens/(ratio*ratio));clipTop=sqrt(1+lens*lens);fxScale=lens*H*.5*renderScale;
  leanFX=opts.quality==='Performance'||opts.quality==='Auto'&&fr<47;
@@ -170,22 +171,22 @@ function drawHud(){
  vig.addColorStop(0,'transparent');vig.addColorStop(1,wound>0?'rgba(206,15,35,'+(.96*wound)+')':low?'#a3052799':'#10041580');
  ctx.fillStyle=vig;ctx.fillRect(0,0,W,H);
  ctx.save();ctx.translate(cx,cy);
- if(wound){let d=hurtDir-P.yaw;ctx.rotate(d);ctx.globalAlpha=min(1,wound*3);strokePath([-26,-91,0,-106,26,-91,0,-96],verm,0,true,true);ctx.rotate(-d);ctx.globalAlpha=1}
+ if(wound){let d=hurtDir-viewYaw();ctx.rotate(d);ctx.globalAlpha=min(1,wound*3);strokePath([-26,-91,0,-106,26,-91,0,-96],verm,0,true,true);ctx.rotate(-d);ctx.globalAlpha=1}
  if(!practice)for(let e of enemies){
  if(e.dead||distance(P,e)>7.4)continue;
- let d=atan2(e.x-P.x,P.z-e.z)-P.yaw;
+ let d=atan2(e.x-P.x,P.z-e.z)-viewYaw();
  if(cos(d)>.62)continue;
  ctx.rotate(d);let y=-min(150,H*.26);strokePath([-7,y,0,y-9,7,y],e.wind>0?cream:'#ff7565',3);ctx.rotate(-d)
  }
  let c=hitTime>0?hitType==='kill'?verm:goldUI:'#fff3db';
  ctx.shadowBlur=3;ctx.shadowColor='#16081b';
  if(zoom>.34){
-  let dot=max(1.65,2.28*sc);
+  let dot=max(1.6,(2.28-.29*zoom)*sc);
   disk(0,0,dot+1.3,'#1d0c1bd9');disk(0,0,dot,hitTime?c:g.id===8?'#83fff3':'#ff573f');
   disk(0,0,dot*.45,'#fff6d7')
  }else disk(0,0,2.2*sc,c);
  if(!reload&&!swapping){
- let r=(6+g.spread*62+shotKick*75+moveSpeed*2)*(1-zoom*.58)*sc;
+ let r=(6+g.spread*62+shotKick*63+moveSpeed*1.7)*(1-zoom*.58)*sc;
  let hair=1-span(zoom,.26,.82),h=max(5,r*.87);
  for(let j=0;j<4;j++){
   if(hair>0){ctx.globalAlpha=hair;strokePath([r,0,r+max(5,7*sc),0],c,max(1.6,2.1*sc));ctx.globalAlpha=1}
