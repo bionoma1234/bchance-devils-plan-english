@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#180c1d"><title>Dead at Dawn</title><meta name="description" content="Fight the infected and outlast eleven rival scavengers in a single-player first-person battle royale across Dawnport.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ec3539' d='M2 31Q10 28 9 14Q10 5 17 5L20 0L23 5Q30 5 31 14Q30 28 38 31ZM15 33H25Q20 44 15 33'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="play" viewBox="0 0 32 32"><path d="M6 2L29 16 6 30 8 16Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="load" viewBox="0 0 32 32"><path fill="currentColor" stroke="none" d="M2 27h8v3H2zm1-1V12h6v14zM3 11Q3 5 6 2q3 3 3 9zM12 27h8v3h-8zm1-1V12h6v14zM13 11q0-6 3-9q3 3 3 9zM22 27h8v3h-8zm1-1V12h6v14zM23 11q0-6 3-9q3 3 3 9z"/></symbol>
+<symbol id="target" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 0v10m0 12v10M0 16h10m12 0h10"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></symbol>
+<symbol id="gear" viewBox="0 0 32 32"><path d="M13 2h6l1 4 3 1.5L27 6l3 5-3 3v4l3 3-3 5-4-1.5-3 1.5-1 4h-6l-1-4-3-1.5L5 26l-3-5 3-3v-4l-3-3 3-5 4 1.5L12 6z"/><circle cx="16" cy="16" r="4.7"/></symbol>
+<symbol id="audio" viewBox="0 0 32 32"><path d="M2 11h6l8-7v24l-8-7H2z" fill="currentColor" stroke="none"/><path d="M20 10q6 6 0 12M24 5q11 11 0 22"/></symbol>
+<symbol id="muted" viewBox="0 0 32 32"><path d="M2 11h6l8-7v24l-8-7H2z" fill="currentColor" stroke="none"/><path d="M20 11l10 10m-10 0 10-10"/></symbol>
+<symbol id="screen" viewBox="0 0 32 32"><path stroke-width="3.5" d="M3 12V4h9m8 0h9v8M3 20v8h9m8 0h9v-8"/></symbol>
+<symbol id="close" viewBox="0 0 32 32"><path d="M5 5l22 22M27 5 5 27"/></symbol>
+<symbol id="trophy" viewBox="0 0 32 32"><path d="M8 4h16v6q0 10-8 11-8-1-8-11zM8 6H2q0 10 7 10m15-10h6q0 10-7 10M16 21v5m-5 2h10"/></symbol>
+<symbol id="skull" viewBox="0 0 32 32"><path d="M11 24l-6-3L4 12Q5 3 16 3q11 0 12 9l-1 9-6 3-1 5h-8z"/><path d="M8 13l6 3-2 3H9zm16 0-6 3 2 3h3z" fill="currentColor"/></symbol>
+<symbol id="check" viewBox="0 0 32 32"><path d="M3 17l8 8L29 6" stroke-width="4"/></symbol>
+<symbol id="pause" viewBox="0 0 32 32"><path d="M10 4v24M22 4v24" stroke-width="6"/></symbol>
+<symbol id="bell" viewBox="0 0 64 64"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M29 9a5 5 0 1 1 6 0Q49 12 49 29t9 19L5 48Q15 43 15 29T29 9ZM37 16 25 34l6-1-5 15 13-21-7 3zM5 50h54v4H5zm20 6h14q-7 13-14 0Z"/></symbol>
+<filter id="print"><feTurbulence type="fractalNoise" baseFrequency=".45" numOctaves="3" result="dust"/><feColorMatrix in="dust" type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="1" intercept="0"/></feComponentTransfer><feColorMatrix type="matrix" values="0 0 0 0 0.1 0 0 0 0 0.025 0 0 0 0 0.05 8 0 0 0 -4.6"/><feComposite in2="SourceGraphic" operator="atop"/></filter>
+</defs></svg>
+<canvas id="world"></canvas><div id="art"></div><canvas id="hud"></canvas>
+<main id="title">
+<section id="home">
+<div class="brand" role="img" aria-label="Dead at Dawn">
+<svg viewBox="0 0 536 312" aria-hidden="true" fill-rule="evenodd">
+<defs>
+<path id="gd" d="M0 0H80L111 17V112L88 132H0L6 124V9ZM40 21V109H64L74 102V29L65 21Z"/>
+<path id="ge" d="M0 0H101L105 31L86 22H40V53H84L82 76H40V109H88L106 97L102 132H0L6 123V8Z"/>
+<path id="ga" d="M3 124L28 8L23 0H93L88 8L114 124L121 132H68L75 124L71 106H42L38 123L45 132H0ZM45 84H68L56 22Z"/>
+<path id="gw" d="M0 0H51L45 9L54 98L70 0H104L117 98L128 9L122 0H169L163 8L140 132H95L85 63L74 132H28L7 8Z"/>
+<path id="gn" d="M0 0H45L82 81V9L76 0H120L115 8V124L121 132H75L39 55V124L45 132H0L6 124V8Z"/>
+</defs>
+<g transform="rotate(-2 267 156) translate(6 6)" filter="url(#print)">
+ <g fill="#ffe6bf" transform="translate(1 0) scale(1.108 1)">
+ <use href="#gd"/><use href="#ge" x="119"/><use href="#ga" x="230"/><use href="#gd" x="357"/>
+ </g>
+ <path fill="#ffa246" d="M4 151l202-6 10 4 13-1-9 8-46 2zm516 0-195-6-11 4-13-1 9 8 44 2z"/>
+ <g transform="translate(230 137) scale(.229 .23)" fill="#ffb966"><use href="#ga"/><path d="M124 0H248V32L235 24H205V124L212 132H161L169 124V24H138L124 32Z"/></g>
+ <g fill="#fa4b2a" transform="translate(0 171) scale(.972 1)">
+ <use href="#gd"/><use href="#ga" x="116"/><use href="#gw" x="233"/><use href="#gn" x="410"/>
+ </g>
+</g></svg></div>
+<nav>
+<button class="paint" id="royal"><svg><use href="#play"/></svg>Zombie Royale</button>
+<button id="run"><svg><use href="#skull"/></svg>Abbey Siege</button>
+<button id="range"><svg><use href="#target"/></svg>Firing Range</button>
+<button id="kit"><svg><use href="#load"/></svg>Loadout</button>
+</nav>
+</section>
+<div id="record"><svg><use href="#trophy"/></svg>Best <strong>0</strong><span id="wins"></span></div>
+<div id="utility"><button id="settings" aria-label="Settings and controls" title="Settings and controls"><svg><use href="#gear"/></svg></button><button id="sound" aria-label="Toggle sound" title="Toggle sound"><svg><use href="#audio"/></svg></button><button id="full" aria-label="Full screen" title="Full screen"><svg><use href="#screen"/></svg></button></div>
+</main>
+<div id="scrim" hidden></div><section id="panel" hidden></section>
+<div id="touch" hidden>
+<button id="tp" aria-label="Pause"><svg><use href="#pause"/></svg></button>
+<div id="stick"><div></div></div><button id="td">Dash</button><button id="ta">Aim</button><button id="tf" aria-label="Fire"><svg><use href="#target"/></svg></button><button id="tr">Reload</button><button id="ts">Swap</button><div id="troyal"><button id="theal">Med</button><button id="tlure">Siren</button><button id="tmap" aria-label="Toggle map"></button></div></div>
+<div id="notice" role="status"></div>
+<script src="shadows.js"></script>
+<script src="renderer.js"></script>
+<script src="armory.js"></script>
+<script src="abbey.js"></script>
+<script src="infected.js"></script>
+<script src="district.js"></script>
+<script src="audio.js"></script>
+<script src="game.js"></script>
+<script src="royale.js"></script>
+<script src="water.js"></script>
+<script src="post.js"></script>
+<script src="draw.js"></script>
+<script src="field.js"></script>
+<script src="ui.js"></script>
+</body></html>
