@@ -165,7 +165,7 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
 
 /* Abbey campaign and intermission */
 #panel.siegeMenu,#panel.altar,#panel.buildMenu,#panel.siegeEnd{
- text-align:center;gap:clamp(11px,2.8vh,36px);
+ text-align:center;gap:clamp(11px,2.8vh,36px);overflow-x:hidden;
  background:radial-gradient(ellipse at 50% 43%,#2a202c9c,#07101be6);
  padding:clamp(18px,4vh,56px) 4vw;touch-action:pan-y
 }
@@ -207,7 +207,7 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
 @media(max-aspect-ratio:9/10){
  #panel.siegeMenu,#panel.altar,#panel.buildMenu{gap:2.1vh;padding-inline:5vw}
  .siegeMenu h1,.buildMenu h1,.siegeEnd h1{font-size:clamp(30px,10vw,56px)}
- .siegeTrack{--size:clamp(41px,13vw,69px);width:min(92vw,480px);margin:1.3vh 0}
+ .siegeTrack{--size:clamp(41px,13vw,69px);width:min(100%,480px);margin:1.3vh 0}
  .siegeTrack small{font-size:clamp(9px,2.5vw,13px);letter-spacing:0}
  .siegeTrack b{font-size:clamp(10px,2.95vw,14px);padding-inline:1px;letter-spacing:0}
  .siegeStart{flex-direction:column;gap:1.5em}

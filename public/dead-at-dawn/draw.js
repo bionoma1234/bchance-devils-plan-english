@@ -174,23 +174,25 @@ function siegeOverlay(E){
 // Buff time always refers to simulation seconds. Pausing freezes it.
 function siegeHud(sc,m,pad,bottom){
  const narrow=W<610,mid=W*.5,champ=siege.boss,active=champ&&!champ.dead;
+ // Give the boss its own row when a late-wave score crowds the center.
+ const stacked=active&&W<460;
  label('WAVE  '+wave+' / '+SIEGE_MAX,m,pad,21*sc,cream,'left','serif');
  label((enemies.length+queue.length)+' LEFT',m,pad+23*sc,14*sc,goldUI,'left');
  label(score.toLocaleString('en-US'),W-m,pad,25*sc,cream,'right','serif');
  label('SCORE',W-m,pad+23*sc,13*sc,goldUI,'right');
  if(active){
-  const bar=min(315*sc,W*(narrow?.378:.36)),y=pad+9*sc;
+  const bar=min(315*sc,W*(stacked?.56:narrow?.378:.36)),y=pad+(stacked?64:9)*sc;
   const name=champ.name.toUpperCase(),c=champ.phase2?'#ff6531':champ.elite?goldUI:'#ff4843';
-  label(name,mid,pad-4*sc,min(16*sc,bar/(name.length*.71)),cream,'center','serif');
+  label(name,mid,y-13*sc,min(16*sc,bar/(name.length*.71)),cream,'center','serif');
   ctx.fillStyle='#180d20';ctx.fillRect(mid-bar/2-2,y-2,bar+4,12*sc);
   ctx.fillStyle=c;ctx.fillRect(mid-bar/2,y,bar*clamp(champ.hp/champ.max),7*sc);
   ctx.fillStyle='#140b17';ctx.fillRect(mid-1,y,2,7*sc);
   if(champ.phase2)label('ENRAGED',mid,y+20*sc,max(10,12*sc),goldUI)
  }else if(!touchMode&&!narrow)label('ESC   /   PAUSE',mid,pad,12*sc,'#ffe3c4');
- let y=pad+50*sc;
+ let y=pad+(stacked?108:50)*sc;
  for(let i=0;i<boons.length;i++){
   const t=siege.buffs[i];if(t<=0)continue;
-  const b=boons[i],w=105*sc;
+  const b=boons[i],w=max(90,105*sc);
   ctx.fillStyle='#100b18b8';ctx.fillRect(m,y-10*sc,w,22*sc);
   label(b[0].toUpperCase(),m+4*sc,y,max(10,12*sc),b[2],'left');
   label(Math.ceil(t)+'s',m+w-4*sc,y,max(10,12*sc),cream,'right');
