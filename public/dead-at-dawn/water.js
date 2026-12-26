@@ -1,8 +1,9 @@
 // Dawnport water. Street puddles and the lower harbor share one surface shader.
 // Each visible plane owns a small, independently throttled reflection target.
-const [initWater,updateWater,renderWater,waterRipple]=(()=>{
+const [initWater,updateWater,renderWater,waterRipple,inPuddle]=(()=>{
  let started=false,shader=null,layers=[],vao=null,scope=null,field=null,street=null,bay=null;
  let active=false,seed=4007,stepAt=-2,lastTime=-1,ringId=0;
+ const outlines=[];
  const pulses=new Float32Array(16),rng=()=> (seed=seed*16807%2147483647)/2147483647;
  // The reflection camera is the view reflected through y=h. Flipping its vertical
  // clip axis makes the normal sky draw at -pitch agree with the mirrored geometry.
@@ -128,6 +129,7 @@ const [initWater,updateWater,renderWater,waterRipple]=(()=>{
    let u=rx*cos(a)*d,v=rz*sin(a)*d;
    contour.push([x+c*u+s*v,z+c*v-s*u,0])
   }
+  outlines.push({x,z,r2:(max(rx,rz)*1.27)**2,contour});
   for(let i=0;i<count;i++)street.points.push(x,z,1,...contour[i],...contour[(i+1)%count])
  }
  function geometry(){
@@ -304,5 +306,17 @@ const [initWater,updateWater,renderWater,waterRipple]=(()=>{
    leave(old);gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.useProgram(oldProgram)
   }
  }
- return [init,update,render,ripple]
+ function contains(x,z){
+  for(let p of outlines){
+   if((p.x-x)**2+(p.z-z)**2>p.r2)continue;
+   let q=p.contour,inside=false;
+   for(let i=0,j=q.length-1;i<q.length;j=i++){
+    let a=q[i],b=q[j];
+    if((a[1]>z)!==(b[1]>z)&&x<a[0]+(z-a[1])*(b[0]-a[0])/(b[1]-a[1]))inside=!inside
+   }
+   if(inside)return true
+  }
+  return false
+ }
+ return [init,update,render,ripple,contains]
 })();

@@ -1,0 +1,81 @@
+Dead at Dawn | Sound credits
+
+Sound design and mix for Dead at Dawn
+The three banks contain 44 edited cues. The original field recordings and effects are available under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Firearm recordings by Ben Jaszczak (Still North Media)
+Metal, wood, impact and RPG foley by Kenney
+Smol Mechanisms by Ben Burnes
+Gun handling by BMacZero, SpringySpringo and StarNinjas
+Zombie noises by ianzazz
+Additional foley, creature and impact sounds from the CC0 Public Domain Sounds collection and OpenGameArt
+
+Source recordings used in the mix, grouped by revision
+
+https://github.com/buddingmonkey/FreeFirearmsSFXLibrary/tree/beb2f4041f3d6740fa0aeaf0e71159bd65a78c1b
+Prepared SFX/1911/A_42P.wav
+Prepared SFX/AK-47/C_31P.wav
+Prepared SFX/AR-15/D_24P.wav
+Prepared SFX/AR-15/D_32P.wav
+Prepared SFX/CD/H_21P.wav
+Prepared SFX/Carl Gustav M45/G_31P.wav
+Prepared SFX/Model 1894/L_23P.wav
+Prepared SFX/Mossberg/N_30P.wav
+Prepared SFX/Tikka/W_29P.wav
+
+https://github.com/Boyquotes/kenney-impact-sounds-for-godot/tree/999dd1684873f8b020a3aa5b26e713da21688924
+addons/kenney impact sounds/footstep_concrete_000.ogg
+addons/kenney impact sounds/footstep_concrete_002.ogg
+addons/kenney impact sounds/footstep_concrete_004.ogg
+addons/kenney impact sounds/impact_glass_light_001.ogg
+addons/kenney impact sounds/impact_metal_heavy_002.ogg
+addons/kenney impact sounds/impact_metal_light_001.ogg
+addons/kenney impact sounds/impact_metal_medium_003.ogg
+addons/kenney impact sounds/impact_mining_001.ogg
+addons/kenney impact sounds/impact_plank_medium_003.ogg
+addons/kenney impact sounds/impact_plate_light_001.ogg
+addons/kenney impact sounds/impact_punch_heavy_001.ogg
+addons/kenney impact sounds/impact_punch_medium_000.ogg
+addons/kenney impact sounds/impact_soft_heavy_002.ogg
+addons/kenney impact sounds/impact_wood_medium_000.ogg
+
+https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds/tree/f2b6264f9ab89fabc266914c3654685d68c5a39b
+25-CC0-bang-sfx/bang_02.ogg
+25-CC0-bang-sfx/bang_07.ogg
+25-CC0-bang-sfx/cannon_01.ogg
+25-CC0-bang-sfx/shot_01.ogg
+25-CC0-bang-sfx/shot_02.ogg
+25-CC0-bang-sfx/shot_03.ogg
+40-cc0-water-splash-slime-sfx/slime_12.ogg
+40-cc0-water-splash-slime-sfx/splash_06.ogg
+40-cc0-water-splash-slime-sfx/splash_09.ogg
+40-cc0-water-splash-slime-sfx/splash_10.ogg
+80-CC0-creature-sfx-2/attack_02.ogg
+80-CC0-creature-sfx-2/attack_04.ogg
+80-CC0-creature-sfx-2/monster_16.ogg
+bb - Smol Mechanisms (May 2021)/Pipe Wrench 2.wav
+bb - Smol Mechanisms (May 2021)/Ratchet Muted 1.wav
+bb - Smol Mechanisms (May 2021)/Spring Loaded Blade 2.wav
+bb - Smol Mechanisms (May 2021)/Spring Loaded Plastic 4.wav
+kenney_rpgaudio/Audio/cloth2.ogg
+kenney_rpgaudio/Audio/clothBelt.ogg
+kenney_rpgaudio/Audio/footstep01.ogg
+kenney_rpgaudio/Audio/footstep06.ogg
+kenney_rpgaudio/Audio/footstep09.ogg
+kenney_rpgaudio/Audio/metalClick.ogg
+
+https://github.com/zuujis-cc0/opengameart-sound-effect-9/tree/4c8ca812745b12d1bc4322097e7869a861de629e
+2-gun-reloads/gun_reload_-_starninjas/gun_reload.1.ogg
+2-gun-reloads/gun_reload_-_starninjas/gun_reload.2.ogg
+footsteps-0/01-footstep_0.ogg
+footsteps-0/02-footstep.ogg
+footsteps-0/05-footstep.ogg
+gun-reload-sound-effects/clipload1.wav
+gun-reload-sound-effects/clipload2.wav
+gun-reload-sound-effects/singlebullet1.wav
+gun-reload-sounds/shotguncock_0.wav
+zombie-noises-and-moans/zombienoises/fastzombie1.ogg
+zombie-noises-and-moans/zombienoises/zombienoise2.ogg
+zombie-noises-and-moans/zombienoises/zombienoise3.ogg
+

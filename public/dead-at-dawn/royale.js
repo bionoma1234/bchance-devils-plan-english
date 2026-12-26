@@ -21,7 +21,7 @@ function startRoyale(drop=0){
  queue=[];let entry=town.spawns[drop]||town.spawns[0];
  Object.assign(P,{x:entry.x,z:entry.z,yaw:atan2(-entry.x,entry.z||.01),armor:30,kits:1,bombs:1,sound:0,inv:2.5,name:'You'});
  crates.splice(0,crates.length,...town.crates.map(c=>({...c})));
- BR={drop,cycle:-1,zone:{x:0,z:0,r:62},zeds:0,frags:0,alive:12,headflash:0,heal:0,scan:0,damageAt:0,reinforce:5,feed:[],turns:[],bots:[],map:false,ai:0,cause:'The horde',parts:0,pack:null,bomb:null,boost:0,flare:0,spawnAt:0,stats:false,hits:0,ambience:3};
+ BR={drop,cycle:-1,zone:{x:0,z:0,r:62},zeds:0,frags:0,alive:12,headflash:0,heal:0,scan:0,damageAt:0,reinforce:5,feed:[],turns:[],bots:[],map:false,ai:0,cause:'The horde',parts:0,pack:null,bomb:null,boost:0,flare:0,spawnAt:0,stats:false,hits:0};
  BR.nav=pathGrid();nextCircle();
  let all=shuffled(town.spawns),spots=all.filter(a=>squareD(a,P)>230);
  let rivals=shuffled(humanNames);
@@ -113,21 +113,51 @@ function otherDamage(e,n,source){
  if(e.hp<=0){e.dead=true;if(e.kind===5)dropRival(e,source);if(distance(e,P)<22)burst(point(e),11,0xbc3247,3.3)}
 }
 function pathGrid(){
- const size=87,blocked=new Uint8Array(size*size),seen=new Int32Array(size*size),parent=new Int32Array(size*size),pending=new Int32Array(size*size);
+ const size=87,count=size*size,blocked=new Uint8Array(count),near=new Uint8Array(count);
+ const seen=new Uint32Array(count),parent=new Uint16Array(count),pending=new Uint16Array(count),steps=[1,-1,size,-size];
+ let id=0,broken=0;
  function cell(q){return clamp(Math.round(q.z)+43,1,85)*size+clamp(Math.round(q.x)+43,1,85)}
  function loc(k){return {x:k%size-43,z:floor(k/size)-43}}
- for(let k=0;k<blocked.length;k++){let q=loc(k);blocked[k]=abs(q.x)>=42||abs(q.z)>=42||[...walls,...crates].some(b=>abs(q.x-b.x)<=b.w+.49&&abs(q.z-b.z)<=b.d+.49)?1:0}
- let id=0;
- return (from,to)=>{
- let src=cell(from),dest=cell(to),closest=src,dist=1e6,tail=1;id++;pending[0]=src;seen[src]=id;
- let tx=dest%size,tz=floor(dest/size);
- for(let j=0;j<tail;j++){
- let k=pending[j],d=(k%size-tx)**2+(floor(k/size)-tz)**2;
- if(d<dist){closest=k;dist=d}if(!d)break;
- for(let n of [k+1,k-1,k+size,k-size])if(!blocked[n]&&seen[n]!==id){parent[n]=k;seen[n]=id;pending[tail++]=n}
+ // Stamp the static obstacles once. The wider mask skips collision scans on open ground.
+ function stamp(mask,b,pad){
+  let left=max(0,Math.ceil(b.x-b.w-pad)+43),right=min(86,floor(b.x+b.w+pad)+43);
+  let top=max(0,Math.ceil(b.z-b.d-pad)+43),bottom=min(86,floor(b.z+b.d+pad)+43);
+  for(let z=top;z<=bottom;z++)mask.fill(1,z*size+left,z*size+right+1)
  }
- let path=[];while(closest!==src){path.push(loc(closest));closest=parent[closest]}return path
+ for(let k=0;k<count;k++){
+  let border=min(k%size,86-k%size,floor(k/size),86-floor(k/size));
+  if(border<2)blocked[k]=1;
+  if(border<3)near[k]=1
  }
+ for(let b of walls){stamp(blocked,b,.51);stamp(near,b,1.02)}
+ const permanent=blocked.slice();
+ for(let b of crates){stamp(blocked,b,.51);stamp(near,b,1.02)}
+ function route(from,to){
+  let dead=0;for(let b of crates)if(b.hp<=0)dead++;
+  if(dead!==broken){
+   broken=dead;blocked.set(permanent);for(let b of crates)if(b.hp>0)stamp(blocked,b,.51)
+  }
+  let src=cell(from),dest=cell(to),closest=src,dist=Infinity,tail=1;
+  id++;pending[0]=src;seen[src]=id;
+  let tx=dest%size,tz=floor(dest/size);
+  for(let j=0;j<tail;j++){
+   let k=pending[j],d=(k%size-tx)**2+(floor(k/size)-tz)**2;
+   if(d<dist){closest=k;dist=d}
+   if(!d||(blocked[dest]&&d===1))break;
+   for(let i=0;i<4;i++){
+    let n=k+steps[i];if(blocked[n]||seen[n]===id)continue;
+    parent[n]=k;seen[n]=id;pending[tail++]=n
+   }
+  }
+  // Retain corners, not a waypoint at every meter of a straight corridor.
+  let path=[],last=0;
+  while(closest!==src){
+   let prev=parent[closest],dir=closest-prev;
+   if(dir!==last)path.push(loc(closest));last=dir;closest=prev
+  }
+  return path
+ }
+ return {route,near:e=>near[cell(e)]}
 }
 function clearWalk(a,b,r){
  let dx=b.x-a.x,dz=b.z-a.z;
@@ -141,33 +171,50 @@ function clearWalk(a,b,r){
 function sightAt(e){return e===P?[P.x,1.28+P.h,P.z]:point(e,1.24)}
 function decide(e){
  let human=e.kind===5,ring=BR.zone,d=distance(e,ring),run=human&&(d>ring.r-3.6||time>BR.close-3&&distance(e,BR.next)>BR.next.r*.91);
- let nearest=null,best=Infinity;
+ let nearest=null,best=Infinity,second=null,nextBest=Infinity;
  function consider(q){
  if(q===e||q.dead)return;
  let l=squareD(e,q);if(l>1156&&BR.cycle<2)return;
  if(!human&&q.sound>time)l*=.25;
  if(human&&q.kind!==5&&q!==P&&l>120)l*=2.2;
- if(l<best){best=l;nearest=q}
+ if(e.focus===q)l*=.84;
+ if(l<best){nextBest=best;second=nearest;best=l;nearest=q}
+ else if(l<nextBest){nextBest=l;second=q}
  }
  if(time>2.4||!human)consider(P);
  for(let q of human?enemies:BR.bots)consider(q);
  if(!human&&BR.bomb&&time-BR.bomb.t>.32&&squareD(e,BR.bomb)<425)nearest=BR.bomb;
- e.focus=nearest;
  let goals=BR.next;
  if(human&&(!e.roam||time>e.wander||distance(e,e.roam)<1.6)){
  let choices=power.filter(a=>distance(a,goals)<goals.r&&distance(e,a)<21&&(a.type===2||a.type===3||a.special));
  e.roam=choices.length?pick(choices):pick(town.spawns.filter(p=>distance(p,goals)<goals.r*.86))||goals;e.wander=time+rnd(3,7)
  }
  let see=e.sees=!!nearest&&nearest!==BR.bomb&&los(sightAt(e),sightAt(nearest));
+ // A visible threat takes priority over a closer one behind a wall.
+ if(human&&!see&&second&&squareD(e,second)<484&&los(sightAt(e),sightAt(second))){
+  nearest=second;best=nextBest;see=e.sees=true
+ }
+ e.focus=nearest;
  if(e.recover&&time>e.recover&&e.kit){e.recover=0;e.kit--;e.hp=min(e.max,e.hp+45);e.wait=.9}
  if(human&&e.hp<98&&e.kit&&e.breath<time&&nearest&&squareD(nearest,e)<420){
-  e.breath=time+9;e.recover=time+2.8;e.cover=town.spawns.filter(p=>distance(p,ring)<ring.r&&distance(p,e)<14).sort((a,b)=>squareD(nearest,b)-squareD(nearest,a))[0]||goals
+  e.breath=time+9;e.recover=time+2.8;e.cover=goals;
+  let high=-Infinity,threat=sightAt(nearest);
+  for(let p of town.spawns){
+   let travel=squareD(e,p);if(travel>=196||squareD(p,ring)>=ring.r*ring.r)continue;
+   let score=distance(nearest,p)-.75*sqrt(travel);
+   if(!los(threat,[p.x,1.24,p.z]))score+=18;
+   if(score>high){high=score;e.cover=p}
+  }
  }
  let recover=human&&e.recover>time;
  let goal=run?goals:recover?e.cover:human&&(!nearest||(!see&&best>100&&BR.cycle<3))?e.roam:nearest||ring;
+ let changed=e.goal!==goal||e.direct,r=min(.51,e.s*.32)-.01;
  e.retreat=run||recover;e.goal=goal;
- e.direct=clearWalk(e,goal,.34*e.s);
- if(!e.direct&&(time>=e.routeAt||!e.path?.length)){e.path=BR.nav(e,goal);e.routeAt=time+rnd(.78,1.37)}
+ e.direct=clearWalk(e,goal,r);
+ if(!e.direct){
+  if(changed||time>=e.routeAt||!e.path?.length){e.path=BR.nav.route(e,goal);e.routeAt=time+rnd(.78,1.37)}
+  while(e.path.length>1&&clearWalk(e,e.path[e.path.length-2],r))e.path.pop()
+ }
  e.brain=time+rnd(.21,.39)
 }
 function enemyStrike(e){
@@ -177,8 +224,8 @@ function enemyStrike(e){
  e.recoil=1;e.sound=time+.78;let a=point(e,1.26),b=sightAt(q);
  let chance=q===P?clamp(.89-l*.021-moveSpeed*.21,.14,.82):clamp(1-l*.013,.33,.9);
  let hit=random()<chance;
- trace(a,hit?b:add(b,[rnd(-1,1),rnd(.6,1.1),rnd(-1,1)]),false,.095);
- if(distance(P,e)<29)sfx(1230,98,.18,.16/(1+distance(P,e)*.07),'noise',0,sin(atan2(e.x-P.x,P.z-e.z)-P.yaw));
+ let end=hit?b:add(b,[rnd(-1,1),rnd(.6,1.1),rnd(-1,1)]);
+ trace(a,end,false,.095);mixFX.rival(e,!hit&&q===P?end:null);
  if(--e.bullets<=0){e.bullets=8;e.wait=1.82}
  if(!hit)return;dmg=q===P?11:q.kind===5?10:38
  }else if(e.kind===3&&q===P){let a=point(e,1.31);shots.push({p:a,v:times(norm(sub(sightAt(q),a)),8.8),dmg:13,t:3.4});return}
@@ -196,18 +243,20 @@ function portActor(e,dt){
  e.wait-=step;
  if(e.wind>0){e.wind=max(0,e.wind-step);if(!e.wind)enemyStrike(e)}
  else if(e.wait<=0&&q&&!q.dead&&e.sees&&l<reach&&e.appear>.5){e.wind=human?.18:.51;e.victim=q;
- if(l<7&&!human)sfx(292,64,.33,.23,'bandpass',0,sin(atan2(e.x-P.x,P.z-e.z)-P.yaw))}
+ if(!human&&q===P)mixFX.warn(e)}
  let stop=q&&!e.retreat&&e.sees&&l<(human?13:e.kind===3?10:reach*.91);
- if(!e.direct&&e.path?.length){
- while(e.path.length>1&&distance(e,e.path[e.path.length-1])<.41)e.path.pop();g=e.path[e.path.length-1]
+ if(stop)g=q;
+ else if(!e.direct&&e.path?.length){
+  while(e.path.length&&squareD(e,e.path[e.path.length-1])<.04)e.path.pop();
+  if(e.path.length)g=e.path[e.path.length-1]
  }
  let vx=g.x-e.x,vz=g.z-e.z,m=max(.01,hypot(vx,vz));vx/=m;vz/=m;
  if(stop){if(ranged){let strafe=sin(time*1.67+e.phase)*.67,k=l<5?-.76:0;[vx,vz]=[vx*k-vz*strafe,vz*k+vx*strafe]}else vx=vz=0}
- let face=e.wind>0?e.victim:stop?q:g,angle=atan2(face.x-e.x,face.z-e.z)-e.yaw;
+ let face=e.wind>0?e.victim:human&&e.sees&&l<22?q:g,angle=atan2(face.x-e.x,face.z-e.z)-e.yaw;
  e.yaw+=atan2(sin(angle),cos(angle))*min(1,dt*12);
  for(let o of enemies){if(e===o||o.dead)continue;let dist2=squareD(e,o),r=.45*(e.s+o.s);if(dist2<r*r&&dist2>.0001){let k=(r/sqrt(dist2)-1)*1.2;vx+=(e.x-o.x)*k;vz+=(e.z-o.z)*k}}
  e.moving=vx*vx+vz*vz>.08;let s=speed*step*span(e.appear,0,.42)*(e.wind>0?.4:1)/max(1,hypot(vx,vz));
- e.x+=vx*s+e.dx*dt;e.z+=vz*s+e.dz*dt;e.dx*=max(0,1-dt*9);e.dz*=max(0,1-dt*9);collide(e,min(.51,e.s*.32));
+ e.x+=vx*s+e.dx*dt;e.z+=vz*s+e.dz*dt;e.dx*=max(0,1-dt*9);e.dz*=max(0,1-dt*9);if(BR.nav.near(e))collide(e,min(.51,e.s*.32));
  if(human)for(let j=power.length-1;j>=0;j--){let a=power[j];if(squareD(a,e)>1.3||a.special)continue;
  if(a.type===2||a.type===3){e.hp=min(e.max+25,e.hp+26);power.splice(j,1)}}
 }
@@ -219,7 +268,7 @@ function royaleTick(dt){
  if(b.bomb){
  let a=b.bomb,t=time-a.t;
  if(time>a.beep){sfx(1175,923,.123,.18,'triangle');a.beep=time+max(.09,.49-t*.13)}
- if(t>3.2){let p=[a.x,.66,a.z];b.bomb=null;explosion(p,7.5,430);burst(p,62,0xff9c36,8);flareAt(p,.64,8);shake=.18;crack('keg');for(let e of enemies)e.brain=0}
+ if(t>3.2){let p=[a.x,.66,a.z];b.bomb=null;explosion(p,7.5,430);burst(p,62,0xff9c36,8);flareAt(p,.64,8);shake=.18;crack('keg',p);for(let e of enemies)e.brain=0}
  }
  b.ai+=dt;
  if(b.ai>=1/45){
@@ -233,6 +282,5 @@ function royaleTick(dt){
  if(spots.length&&enemies.length<36)createMob(pick([0,0,1,1,2,3]),pick(spots));
  b.reinforce=time+max(1.36,3.36-.46*b.cycle)
  }
- if(time>b.ambience){let v=enemies.find(e=>e.kind<5&&distance(e,P)<14);if(v)sfx(355,71,.67,.09,'bandpass',0,sin(atan2(v.x-P.x,P.z-v.z)-P.yaw));b.ambience=time+rnd(2.3,4.2)}
  if(b.alive<=1){score+=2000;finish(true)}
 }

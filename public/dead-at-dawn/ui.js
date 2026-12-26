@@ -11,7 +11,7 @@ function preset(){
 }
 window.addEventListener('resize',()=>{if(state==='play')preset()});
 function clearInput(){edgeTurn=0;keys={};pressed=mouse=aim=false;joy=[0,0];$('#stick div').style.transform='';lastPointer=null}
-function leave(s){clearTimeout(toastId);$('#notice').textContent='';state=s;clearInput();if(document.pointerLockElement)document.exitPointerLock();locked=false;touch.hidden=true;title.hidden=true;document.body.style.cursor=''}
+function leave(s){if(state==='play'&&s!=='finish')mixFX.flush();clearTimeout(toastId);$('#notice').textContent='';state=s;clearInput();if(document.pointerLockElement)document.exitPointerLock();locked=false;touch.hidden=true;title.hidden=true;document.body.style.cursor=''}
 function openPanel(s,html,back,kind=''){
  leave(s);panel.hidden=scrim.hidden=false;panel.className=kind;panel.innerHTML=(back?'<button class="close" title="Back" aria-label="Back">'+icon('close')+'</button>':'')+html;
  if(back)panel.querySelector('.close').onclick=back
@@ -117,7 +117,7 @@ document.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'){mouse=
 document.addEventListener('wheel',e=>{if(state==='play'&&e.deltaY)requestSwap((slot+(e.deltaY>0?1:-1)+kit.length)%kit.length)},{passive:true});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('blur',()=>{if(state==='play')pause();else clearInput()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(state==='play')pause();else mixFX.flush()}});
 document.addEventListener('keydown',e=>{
  let k=e.code;if(e.metaKey||e.ctrlKey||e.altKey)return;
  if(state!=='play'){
@@ -130,7 +130,7 @@ document.addEventListener('keydown',e=>{
  if(k==='KeyR')requestReload();
  if(k==='KeyQ')requestSwap((slot+1)%kit.length);
  if(k.startsWith('Digit'))requestSwap((+k.slice(5)+9)%10);
- if(k==='KeyV'&&!reload&&!swapping)inspect=1.08;
+ if(k==='KeyV'&&!reload&&!swapping){inspect=1.08;mixFX.handle('check')}
  if(k==='KeyF')dash();if(royale&&k==='KeyM')BR.map=!BR.map;if(k==='KeyH')useKit();if(k==='KeyG')throwBomb();
  if(k==='Space'&&P.h<=.001)P.vy=6.13;
  if(k==='KeyZ')pressed=mouse=true;if(k==='KeyX')aim=true

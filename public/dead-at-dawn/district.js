@@ -15,7 +15,7 @@ function buildDistrict(){
  rr=(a,b)=>a+(b-a)*r(),pickV=a=>a[Math.floor(r()*a.length)],
  B=(...a)=>mesh.box(...a),Q=(...a)=>mesh.quad(...a),F=(...a)=>mesh.tri(...a),
  C=(...a)=>mesh.cyl(...a),tube=(...a)=>mesh.tube(...a),
- wall=(x,z,w,d,h)=>walls.push({x,z,w:w/2,d:d/2,h,type:'stone'}),
+ wall=(x,z,w,d,h,type='stone')=>walls.push({x,z,w:w/2,d:d/2,h,type}),
  sides=[-1,1];
  function floorTile(x,z,w,d,y,c,e=0){
   let a=x-w/2,b=x+w/2,l=z-d/2,h=z+d/2;
@@ -205,7 +205,7 @@ function buildDistrict(){
  }
  // Mossy grave markers, an abandoned mausoleum and lightning-scarred ash trees.
  function tree(x,z,h){
-  wall(x,z,.53,.53,h);cast(x,z,.66,.66,h*.41);
+  wall(x,z,.53,.53,h,'wood');cast(x,z,.66,.66,h*.41);
   C(x,h*.38,z,.31,h*.77,navy,6,.135);
   for(let k=0;k<5;k++){
    let a=k*2.32,p=[x,h*(.29+.109*k),z],q=[x+Math.sin(a)*1.42,p[1]+1.41,z+Math.cos(a)*1.57];
@@ -229,7 +229,7 @@ function buildDistrict(){
  // Wrecked ambulances and stranded passenger cars.
  function wreck(x,z,c,med=false){
   const w=med?5.61:4.45,h=med?2.35:1.464;
-  wall(x,z,w,2.19,h);cast(x,z,w,2.22,h);
+  wall(x,z,w,2.19,h,'metal');cast(x,z,w,2.22,h);
   B(x,.62,z,w,.85,1.957,c);B(x-.23,1.14,z,w*.69,.52,1.84,glass);
   B(x-.23,1.42,z,w*.73,.16,1.94,c);
   if(med){B(x-.97,1.66,z,3.58,1.45,2.06,limestone);B(x-.95,1.216,z,3.52,.21,2.17,red);B(x+.85,1.613,z,.316,.167,1.32,red,1)}
@@ -262,7 +262,7 @@ function buildDistrict(){
 
  // Corrugated freight boxes line the eastern wharf. A dry-dock crane hangs above them.
  function freight(x,z,c,stack=0){
-  wall(x,z,6.67,2.81,(stack+1)*2.81);cast(x,z,6.66,2.8,2.8*(stack+1));
+  wall(x,z,6.67,2.81,(stack+1)*2.81,'metal');cast(x,z,6.66,2.8,2.8*(stack+1));
   for(let j=0;j<=stack;j++){
    let y=1.4+2.81*j,v=j?teal:c;B(x,y,z,6.6,2.78,2.67,v);
    for(let d of sides){
@@ -326,7 +326,7 @@ function buildDistrict(){
  }
  // Torn posters, ash piles, dry scrub, telegraph cables.
  for(let [x,z,w] of [[-20,3,0],[-24,26,0],[12,20,1],[19,-30,0],[29,-1,1],[-37,29,1],[6,-19,0],[-14,-27,1]]){
-  wall(x,z,.851,.851,1.19);signal(x,z,w?.93:1.21)
+  wall(x,z,.851,.851,1.19,'metal');signal(x,z,w?.93:1.21)
  }
  for(let j=0;j<8;j++){
   let x=-28+j*8;
@@ -336,7 +336,7 @@ function buildDistrict(){
    let g=u=>[x+8*u,y+(6.47+Math.sin((j+1)*1.32)-y)*u-.54*Math.sin(Math.PI*u),z+v*.794];
    for(let i=0;i<4;i++)tube(g(i/4),g((i+1)/4),.042,ink,4)
   }
-  wall(x,z,.43,.43,y);C(x,y*.5,z,.21,y,navy,6,.157);B(x,y,z,.21,.18,2.16,navy)
+  wall(x,z,.43,.43,y,'metal');C(x,y*.5,z,.21,y,navy,6,.157);B(x,y,z,.21,.18,2.16,navy)
  }
  for(let j=0;j<1920;j++){
   let x=rr(-42,42),z=rr(-42,42),s=rr(.038,.295),c=pickV([0x3b2f3e,0xb57a68,0x584456,0xa0756b]);

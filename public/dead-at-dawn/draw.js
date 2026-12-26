@@ -14,27 +14,55 @@ function paintGun(){
  let az=-.054*(1-zoom)+sw*1.54+(g.id===8?.765:g.pellets>1?-.17:-.53)*pull-.344*drop+.47*study+sin(cyc*PI)*.026;
  if(g.id===3)az+=.07; if(ratio<.94){x*=.62;ay*=.63;z-=.085}
  gl.clear(gl.DEPTH_BUFFER_BIT);gunVP=proj(fov,ratio,.013);pass(gunVP,[0,0,0],1,flash/.094);
- let mat=M(x,y,z,ax,ay,az),w=gunPose(g.id,mat,a.ammo,cyc,r,true,reload?.old??a.ammo);muzzle=project(gunVP,w)
+ // Lock Wayward's slide after its last round. Hand off to the reload's
+ // existing rack animation without moving the slide twice.
+ let old=reload?.old??a.ammo,mechanism=cyc;
+ if(g.id===1&&!old&&r<.82)mechanism=min(cyc,.5+Math.asin(span(r,.69,.82))/PI);
+ let mat=M(x,y,z,ax,ay,az),w=gunPose(g.id,mat,a.ammo,mechanism,r,true,old);muzzle=project(gunVP,w)
+}
+// Sphere/clip-plane tests before building transforms. The scale of each
+// side plane depends on the live scope zoom, FOV and screen aspect.
+let clipSide,clipTop,fxScale,leanFX;
+function effectVisible(p,r,threshold=0){
+ const v=viewProj,x=p[0],y=p[1],z=p[2],w=v[3]*x+v[7]*y+v[11]*z+v[15];
+ return w+r>.025&&w*threshold<r*fxScale&&
+  abs(v[0]*x+v[4]*y+v[8]*z+v[12])<=w+r*clipSide&&
+  abs(v[1]*x+v[5]*y+v[9]*z+v[13])<=w+r*clipTop
 }
 // Pack flying chips into one reusable buffer. Keep the larger spent cases as distinct meshes.
 const debrisBuffer=new Float32Array(205*36*10),debrisCorners=new Float32Array(24);
+const stoneSpark=col(0xffbd54),criticalSpark=col(0xffd575);
 function drawDebris(){
  let index=0,b=debrisBuffer,u=debrisCorners;
  for(let f of splinters){
- let t=f.size*min(1,f.t*7),ang=f.t*f.spin;
+ let t=f.size*min(1,f.t*7),ang=f.t*f.spin,c=f.color;
+ let heat=!leanFX&&(c===stoneSpark||c===criticalSpark)?clamp((.205-f.start+f.t)*7):0;
+ if(!effectVisible(f.p,t*1.72+heat*.09,leanFX?.9:.32))continue;
  if(f.casing){(f.casing===1?brassMesh:shellMesh).draw(M(...f.p,ang,f.t*5,ang,t));continue}
- let m=M(...f.p,ang,f.t*5,ang,t*.5,t*.5*f.long,t*.5),c=f.color;
+ // Hot flecks taper into tumbling chips in the existing depth-tested batch.
+ let m=M(...f.p,ang,f.t*5,ang,t*.5,t*.5*f.long,t*.5);
+ if(heat){
+  for(let k=0;k<3;k++){
+   m[k]*=1-.55*heat;m[k+8]*=1-.55*heat;
+   m[k+4]=m[k+4]*(1-heat)+f.v[k]*.018*heat
+  }
+ }
  for(let i=0;i<8;i++){let p=corner[i];for(let j=0;j<3;j++)u[i*3+j]=p[0]*m[j]+p[1]*m[j+4]+p[2]*m[j+8]+m[j+12]}
- for(let i=0;i<6;i++){let a=boxFaces[i],k=.74+(i%3)*.13;
- for(let j=0;j<6;j++){let q=a[j<3?j:j===3?0:j-2]*3;
+ for(let i=0;i<6;i++){let a=boxFaces[i],k=.74+(i%3)*.13,red=c[0]*k,green=c[1]*k,blue=c[2]*k;
+ for(let j=0;j<6;j++){let v=a[j<3?j:j===3?0:j-2],q=v*3;
  b[index++]=u[q];b[index++]=u[q+1];b[index++]=u[q+2];b[index++]=0;b[index++]=1;b[index++]=0;
- b[index++]=c[0]*k;b[index++]=c[1]*k;b[index++]=c[2]*k;b[index++]=1
+ if(heat&&corner[v][1]>0){b[index++]=red+heat*.24;b[index++]=green+heat*.34;b[index++]=blue+heat*.46}
+ else{b[index++]=red;b[index++]=green;b[index++]=blue}
+ b[index++]=1
  }}}
  if(index){chunkMesh.len=index/10;gl.bindBuffer(gl.ARRAY_BUFFER,chunkMesh.buf);gl.bufferData(gl.ARRAY_BUFFER,b.subarray(0,index),gl.DYNAMIC_DRAW);chunkMesh.draw()}
 }
 function drawGame(){
  const E=eye(),q=(opts.shake?shake:0)*.108,yaw=P.yaw+sin(time*191)*q,pitch=P.pitch+P.rise+sin(time*129)*q;
  const fov=Number(opts.fov)*PI/180*(1-(gun().id===2?.46:.29)*zoom)+P.dash*.58;
+ const lens=1/Math.tan(fov*.5);
+ clipSide=sqrt(1+lens*lens/(ratio*ratio));clipTop=sqrt(1+lens*lens);fxScale=lens*H*.5*renderScale;
+ leanFX=opts.quality==='Performance'||opts.quality==='Auto'&&fr<47;
  let vm=mul(M(0,0,0,-pitch),mul(M(0,0,0,0,yaw),M(-E[0],-E[1],-E[2]))),vp=viewProj=mul(proj(fov,ratio),vm);
  if(royale&&opts.water)updateWater(vp,E,yaw,pitch,fov,time,mapMesh);
  beginSky(yaw,pitch,fov,time);pass(vp,E,0,flash/.094,add(E,times(vec(),1.5)));
@@ -61,8 +89,9 @@ function drawGame(){
  if(e.kind===1||e.kind===3)b.wing.draw(compose(m,.34*d,1.09,0,0,.073*d,d*sin(animation*1.88)*.545,d,1,1),tint);
  b.fist.draw(compose(m,.503*d,.72+.114*sin(animation+d)+e.wind*.74,.204+(e.wind>0?.454:0),e.wind,0,d*.19),tint)
  }}
- for(let a of shots)fireMesh.draw(M(...a.p,0,0,time*5));
+ for(let a of shots)if(effectVisible(a.p,.22))fireMesh.draw(M(...a.p,0,0,time*5));
  for(let h of scars){
+ if(!effectVisible(h.p,h.bolt?.64:.084,leanFX?1:.4))continue;
  if(h.bolt)boltMesh.draw(axis(add(h.p,times(h.v,-.61)),h.p,.015));else holeMesh.draw(axis(h.p,add(h.p,h.n),1))
  }
  drawDebris()
@@ -78,8 +107,9 @@ function strokePath(points,color,weight=2,close=false,fill=false){
  ctx.beginPath();for(let i=0;i<points.length;i+=2)ctx[i===0?'moveTo':'lineTo'](points[i],points[i+1]);if(close)ctx.closePath();
  if(fill){ctx.fillStyle=color;ctx.fill()}else{ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.stroke()}
 }
+function onScreen(x,y,r){return x>-r&&x<W+r&&y>-r&&y<H+r}
 function glow(x,y,r,c,alpha){
- if(r<=0)return;
+ if(r<.5||alpha<.006||!onScreen(x,y,r))return;
  let f=ctx.createRadialGradient(x,y,0,x,y,r);f.addColorStop(0,'rgba('+c+','+alpha+')');f.addColorStop(1,'rgba('+c+',0)');ctx.fillStyle=f;ctx.fillRect(x-r,y-r,r*2,r*2)
 }
 function label(str,x,y,sz,c=cream,align='center',family='sans',bold='bold'){
@@ -88,11 +118,13 @@ function label(str,x,y,sz,c=cream,align='center',family='sans',bold='bold'){
 function paintWorldFX(E,fov){
  ctx.save();let scale=H/(2*Math.tan(fov*.5));
  let projectFx=(p,s,c,a,occlude=true)=>{
- let u=project(viewProj,p);if(!u||u[2]<.46||u[0]<-90||u[0]>W+90||occlude&&!los(E,p))return null;
- glow(u[0],u[1],min(H*.48,s*scale/u[2]),c,a);return u};
+ let u=project(viewProj,p);if(!u||u[2]<.46)return null;
+ let r=min(H*.48,s*scale/u[2]);
+ if(r<(leanFX?2:1)||!onScreen(u[0],u[1],r)||occlude&&!los(E,p))return null;
+ glow(u[0],u[1],r,c,a);return u};
  ctx.globalCompositeOperation='lighter';
  for(let [x,y,z,s] of lamps){let p=[x,y+.28*s,z],u=projectFx(p,(1.5+.12*sin(12*time+x))*s,'255,98,22',.36);if(u){
- for(let j=0;j<4;j++){
+ for(let j=0;j<(leanFX?1:4);j++){
  let v=(time*1.19+x*3+j*1.28+69)%1.61;
  disk(u[0]+sin(v*3.71+j)*scale*.15/u[2],u[1]-v*scale*.65/u[2],min(3,scale*.019/u[2]),'#ffac3d')
  }}}
@@ -107,11 +139,21 @@ function paintWorldFX(E,fov){
  let pts=[];for(let k=0;k<18;k++){let a=k*T/18+time,d=r*(k%2?.18:rnd(.58,1.15))*(j?.47:1);pts.push(x+d*cos(a),y+d*sin(a))}
  strokePath(pts,j?'#fffcca':blue?'#52f7ff':'#ff9c24',0,true,true)
  }}
+ // First-person powder residue follows the barrel and clears the sightline.
+ if(!leanFX&&muzzle&&!reload&&!swapping&&!inspect&&gun().id!==3){
+ let age=action().age,arc=gun().id===8,t=(age-.06)/(arc?.14:.29);
+ if(t>0&&t<1){
+ let [x,y]=muzzle,size=H*(gun().pellets>1?.062:.042),a=sin(PI*t)*(1-t)*(1-.72*zoom);
+ let curl=sin(time*4+t*3)*size*t*.56;
+ glow(x+curl,y-t*size*1.15,size*(.26+t),arc?'67,226,255':'203,184,169',a*.19);
+ if(!arc)glow(x+curl*.42,y-t*size*.67,size*(.19+t*.51),'201,196,186',a*.1)
+ }}
  ctx.restore();
  for(let e of enemies){
  if(e.dead||e.appear<.22)continue;
- let p=point(e,2.29),a=project(viewProj,p);if(!a||!los(E,point(e,1.5)))continue;
+ let p=point(e,2.29),a=project(viewProj,p);if(!a||!onScreen(a[0],a[1],95))continue;
  if(e.hp<e.max||practice||(royale?(e.kind===4||e.kind===5)&&a[2]<30:e.kind===3)){
+ if(!los(E,point(e,1.5)))continue;
  let w=clamp(e.s*scale*1.6/a[2],32,117);ctx.fillStyle='#1b0d1d';ctx.fillRect(a[0]-w/2-2,a[1]-2,w+4,8);ctx.fillStyle=e.slow>0?'#6ae5ff':verm;ctx.fillRect(a[0]-w/2,a[1],w*e.hp/e.max,4);
  if(royale&&e.kind>=4)label(e.name.toUpperCase(),a[0],a[1]-11,12,e.kind===5?'#81ffff':cream);
  if(practice&&e.hp===e.max)label(Math.round(distance(P,e))+' m',a[0],a[1]-11,13)

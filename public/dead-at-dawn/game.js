@@ -59,26 +59,26 @@ const perks=[
 ];
 function requestSwap(k){
  if(state!=='play'||swapping||k===slot||k<0||k>=kit.length)return;
- action().burst=0;swapping={t:0,k};reload=null;autodelay=0;inspect=0;pressed=false;clack(.75)
+ action().burst=0;swapping={t:0,k};reload=null;autodelay=0;inspect=0;pressed=false;mixFX.handle('stow')
 }
 function requestReload(auto=false){
  if(state!=='play'||swapping||reload)return;
- let a=action(),g=gun();if(a.ammo>=g.cap){if(!auto)inspect=1.08;return}
+ let a=action(),g=gun();if(a.ammo>=g.cap){if(!auto){inspect=1.08;mixFX.handle('check')};return}
  if(!practice&&a.stock<=0){message('Out of ammo  ·  Switch weapons');clack(2);return}
- inspect=0;autodelay=0;a.burst=0;reload={t:0,d:g.reload/loadMult,id:g.id,old:a.ammo,stage:0};clack(.82)
+ inspect=0;autodelay=0;a.burst=0;reload={t:0,d:g.reload/loadMult,id:g.id,old:a.ammo,stage:0};mixFX.reloadStage(g,0)
 }
 function armsTick(dt){
  let a=action(),g=gun();
  for(let w of kit){w.cool=max(-dt,w.cool-dt);w.age+=dt}
- if(swapping){swapping.t+=dt/.365;if(swapping.t>=.49&&slot!==swapping.k){slot=swapping.k;clack(1.38);if(practice)message(gun().name+'   ·   '+gun().kind,1)}
+ if(swapping){swapping.t+=dt/.365;if(swapping.t>=.49&&slot!==swapping.k){slot=swapping.k;mixFX.handle('draw');if(practice)message(gun().name+'   ·   '+gun().kind,1)}
  if(swapping.t>=1)swapping=null;return}
  if(reload){
  let r=reload;r.t+=dt/r.d;
- if(r.stage===0&&r.t>.24){r.stage++;clack(g.id===8?2:.7,.38);
+ if(r.stage===0&&r.t>.24){r.stage++;mixFX.reloadStage(g,1);
  if(g.pellets>1)for(let k=0;k<g.cap-r.old;k++)eject(k%2?1:-1,true)}
- if(r.stage===1&&r.t>.51){r.stage++;let n=practice?g.cap-a.ammo:min(g.cap-a.ammo,a.stock);a.ammo+=n;if(!practice)a.stock-=n;clack(1.2,.17)}
- if(r.stage===2&&r.t>.746){r.stage++;clack(.93,.405);sfx(481,87,.099,.214,'triangle')}
- if(r.stage===3&&r.t>.89){r.stage++;clack(1.61,.17)}
+ if(r.stage===1&&r.t>.51){r.stage++;let n=practice?g.cap-a.ammo:min(g.cap-a.ammo,a.stock);a.ammo+=n;if(!practice)a.stock-=n;mixFX.reloadStage(g,2)}
+ if(r.stage===2&&r.t>.746){r.stage++;mixFX.reloadStage(g,3)}
+ if(r.stage===3&&r.t>.89){r.stage++;mixFX.reloadStage(g,4)}
  if(r.t>=1)reload=null;return
  }
  if(!a.ammo){
@@ -129,7 +129,7 @@ function hurt(e,n,crit=false,mod=-1,v=null){
  if(e.hp>0)return;
  e.dead=true;e.respawn=1.38;hitType='kill';if(crit)critical++;
  let p=point(e);burst(p,26,crit?0xffb539:0xc32d55,6);burst(p,14,0xffe4a3,4);flareAt(p,.31,1.33,'255,63,54');
- if(royale){royaleKill(e,crit,mod);return}
+ mixFX.killSound(e,crit);if(royale){royaleKill(e,crit,mod);return}
  if(!practice){
  streak=time-lastKO<3.2?min(streak+1,5):1;lastKO=time;
  let value=([100,140,225,1300][e.kind]+(crit?75:0))*streak;score+=value;kills++;
@@ -137,13 +137,12 @@ function hurt(e,n,crit=false,mod=-1,v=null){
  if(mod===2)P.hp=min(P.max,P.hp+4);
  if(kills%3===0||random()<.26)power.push({x:e.x,z:e.z,type:(kills%3===0&&P.hp<P.max)?1:0})
  }else{kills++;message(crit?'Headshot':'Target down',.66)}
- sfx(490,60,.31,.25,'bandpass')
 }
 function hurtPlayer(n,x,z,source="Impact"){
  if(practice||P.inv>0||state!=='play')return;
- if(royale){let absorbed=min(P.armor,Math.ceil(n*.63));P.armor-=absorbed;n-=absorbed;BR.cause=source;BR.heal=0}
+ let armorBefore=P.armor;if(royale){let absorbed=min(P.armor,Math.ceil(n*.63));P.armor-=absorbed;n-=absorbed;BR.cause=source;BR.heal=0}
  P.hp=max(0,P.hp-n);P.inv=.45;wound=.68;hurtDir=atan2(x-P.x,P.z-z);shake=.11;
- sfx(227,34,.42,.43);sfx(1300,60,.35,.39,'noise');if(!P.hp)finish(false)
+ mixFX.damage(x,z,armorBefore>0&&!P.armor);if(!P.hp)finish(false)
 }
 function flareAt(p,t,s,c='255,144,48'){flashes.push({p,t,max:t,s,c})}
 function bit(p,v,t,size,color,long=1,gravity=10,casing=0){
@@ -160,7 +159,7 @@ function impact(p,b,v,n,bolt=false){
  if(b&&b.hp>0){
  b.hp-=n;let keg=b.type==='keg';burst(p,5,keg?0xffcd5a:0xc88952,2.1);
  if(b.hp<=0){
- let c=[b.x,.78,b.z];burst(c,26,keg?0xff7334:0xa96444,5.1);crack(b.type);
+ let c=[b.x,.78,b.z];burst(c,26,keg?0xff7334:0xa96444,5.1);crack(b.type,c);
  if(keg){flareAt(c,.51,4.6);explosion(c,4.92,211);shake=.18;if(distance(P,b)<3.8)hurtPlayer(17,b.x,b.z)}
  else power.push({x:b.x,z:b.z,type:0})
  }return
@@ -203,9 +202,14 @@ function fireGun(){
  }
  let p=add(o,times(v,end));if(!stop&&end<120){
  impact(p,block.b,v,g.dmg*damageMult,g.id===3);
- if(!l)crack(block.b?.type)
+ if(!l&&g.mode!=='blast'&&!(block.b?.hp<=0)){
+  let surface=block.b?.type;
+  if(surface==='keg')surface='metal';
+  if(royale&&p[1]<.08&&inPuddle(p[0],p[2]))surface='water';
+  crack(surface,p)
  }
- if(g.mode==='blast'&&end<120){let c=add(p,times(v,-.16));explosion(c,3.1,47*damageMult);burst(c,22,0xff8139,5);flareAt(c,.38,2.28);crack('keg')}
+ }
+ if(g.mode==='blast'&&end<120){let c=add(p,times(v,-.16));explosion(c,3.1,47*damageMult);burst(c,22,0xff8139,5);flareAt(c,.38,2.28);if(!(block.b?.type==='keg'&&block.b.hp<=0))crack('keg',c)}
  let start=at(M(...o,P.pitch+P.rise,-P.yaw),zoom>.55?.014:.162,-.197,-1.34);
  if(g.id===3)trace(start,p,false,.135);
  else if(l<4)trace(start,p,g.id===8,g.id===8?.116:.061)
@@ -233,11 +237,13 @@ function playerTick(dt){
  P.vx=lerp(P.vx,(x*cos(P.yaw)+z*sin(P.yaw))*speed/d,1-Math.exp(-dt*20));
  P.vz=lerp(P.vz,(x*sin(P.yaw)-z*cos(P.yaw))*speed/d,1-Math.exp(-dt*20));
  P.cd=max(0,P.cd-dt);P.dash=max(0,P.dash-dt);P.inv=max(0,P.inv-dt);
+ let oldX=P.x,oldZ=P.z;
  P.x+=(P.dash>0?P.mx*24.6:P.vx)*dt;P.z+=(P.dash>0?P.mz*24.6:P.vz)*dt;collide(P,.34);
- moveSpeed=clamp(hypot(P.vx,P.vz)*.158);let before=floor(stride/PI);stride+=dt*moveSpeed*12;
- if(floor(stride/PI)!==before&&P.h===0)sfx(219,69,.12,.139,'noise');
- P.vy-=dt*20;P.h+=P.vy*dt;if(P.h<=0){P.h=0;P.vy=0}
+ moveSpeed=clamp(hypot(P.vx,P.vz)*.158);let before=floor(stride/PI);stride+=min(dt*moveSpeed*12,hypot(P.x-oldX,P.z-oldZ)*1.9);
+ if(floor(stride/PI)!==before&&P.h===0&&P.dash<=0)mixFX.step();
+ P.vy-=dt*20;P.h+=P.vy*dt;if(P.h<=0){if(P.vy< -3)mixFX.step(true);P.h=0;P.vy=0}
  let decay=Math.exp(-dt*11.5);shotKick*=decay;P.rise*=Math.exp(-dt*7.12);swayX*=decay;swayY*=decay;
+ if(aim&&!reload&&!swapping&&!inspect&&zoom<.01&&dt>0)mixFX.handle('aim');
  zoom=lerp(zoom,aim&&!reload&&!swapping&&!inspect?1:0,1-Math.exp(-dt*17));
  for(let i=power.length-1;i>=0;i--)if(distance(power[i],P)<1.31){
  let a=power[i];if(royale&&a.type>=2){if(collectSupply(a))power.splice(i,1);continue}if(a.type){if(P.hp>=P.max)continue;P.hp=min(P.max,P.hp+27);message('+27 health')}
@@ -277,7 +283,7 @@ function mobTick(e,dt){
  }else{
  if(d<reach+.43&&visible&&P.h<1.19)hurtPlayer(e.kind===2?21:13,e.x,e.z);e.wait=1.1
  }}}
- else if(e.wait<=0&&visible&&d<(shooter?23:reach)){e.wind=shooter?.6:.4}
+ else if(e.wait<=0&&visible&&d<(shooter?23:reach)){e.wind=shooter?.6:.4;mixFX.warn(e)}
 }
 function tick(dt){
  time+=dt;clock+=dt;
@@ -285,6 +291,7 @@ function tick(dt){
  playerTick(dt);armsTick(dt);
  if(royale){royaleTick(dt);if(state!=='play')return}
  else for(let e of enemies){mobTick(e,dt);if(state!=='play')return}
+ mixFX.listen();
  for(let j=shots.length-1;j>=0;j--){
  let a=shots[j],p=add(a.p,times(a.v,dt)),b=hypot(P.x-p[0],P.z-p[2])<.55&&p[1]>P.h-.13&&p[1]<P.h+1.93;
  if(b||!los(a.p,p)||(a.t-=dt)<0){if(b)hurtPlayer(a.dmg,a.p[0],a.p[2],"Spitter");burst(p,5,lava,1.96);shots.splice(j,1)}
@@ -293,7 +300,7 @@ function tick(dt){
  if(state!=='play')return;
  for(let list of [traces,flashes,numbers,splinters]){
  for(let j=list.length-1;j>=0;j--){let f=list[j];f.t-=dt;if(f.t<=0){list[j]=list[list.length-1];list.pop();continue}
- if(f.v){f.v[1]-=f.gravity*dt;f.p=add(f.p,times(f.v,dt));if(f.p[1]<.046){f.v[1]=abs(f.v[1])*.32;f.p[1]=.046}}
+ if(f.v){f.v[1]-=f.gravity*dt;f.p=add(f.p,times(f.v,dt));if(f.p[1]<.046){if(f.casing&&!f.landed){f.landed=true;mixFX.casing(f.p,f.casing===2)}f.v[1]=abs(f.v[1])*.32;f.p[1]=.046}}
  }}
  if(practice||royale)return;
  let living=enemies.filter(e=>!e.dead).length;
