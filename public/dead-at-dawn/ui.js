@@ -44,7 +44,9 @@ function openPanel(s,html,back,kind=''){
  if(back)panel.querySelector('.close').onclick=back
 }
 function home(){
- leave('menu');$('#wins').textContent=(opts.victories||0)+' WINS';panel.hidden=scrim.hidden=true;art.hidden=title.hidden=false;panel.innerHTML='';$('#record strong').textContent=opts.best.toLocaleString('en-US');soundIcon();ctx.clearRect(0,0,W,H)
+ leave('menu');
+ practice=royale=rangeStock=false;rangeLoan=rangeReturn=siege=null;kit=[];slot=0;
+ $('#wins').textContent=(opts.victories||0)+' WINS';panel.hidden=scrim.hidden=true;art.hidden=title.hidden=false;panel.innerHTML='';$('#record strong').textContent=opts.best.toLocaleString('en-US');soundIcon();ctx.clearRect(0,0,W,H)
 }
 function unlockedLook(){
  if(state!=='play'||touchMode||locked)return;
@@ -73,6 +75,9 @@ const siegeSeals=[
 // Forge previews render on demand into a single canvas. Use the same
 // attachment meshes, surfaces and sight alignment as the first-person view.
 const forgeMarks={
+ addBuild:'<path d="M6 4h20v24l-10-6-10 6zM16 8v10m-5-5h10"/>',
+ compare:'<path d="M16 3v26M4 7h7v18H4zM21 7h7v18h-7z"/>',
+ flipBuilds:'<path d="M4 11h23l-6-6m7 16H5l6 6"/>',
  can:'<path d="M2 13h6v6H2M8 11h20v10H8zM12 11v10m12-10v10m-8-6h4m-4 3h4"/>',
  brake:'<path d="M3 12h6v8H3M9 10h19v12H9zM15 10l-2 6m7-6-2 6m7-6-2 6M14 6l-2-4m8 4-1-4m7 4V2"/>',
  extended:'<path d="M9 3h12q0 14 7 21l-12 6Q9 21 9 3ZM9 8h12M14 26l11-6M14 12l2 7m2-7 2 6"/>',
@@ -112,6 +117,174 @@ function forgeStats(g,f){
   stat('ADS',Math.round(3890/(g.handle.raise*f.aim))+' ms',f.aim)+stat('Recoil',delta(f.kick),1/f.kick)+
   stat('Draw',Math.round(1000*g.handle.draw/f.draw)+' ms',f.draw)
 }
+// Build names are player input. Insert them as text or escaped option labels.
+function buildText(s){
+ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')
+}
+function buildOptions(id,at,compare=false){
+ const list=buildsFor(id),current=equippedBuild(id);
+ const option=(i,text,disabled=false)=>'<option value="'+i+'"'+(at===i?' selected':'')+(disabled?' disabled':'')+'>'+buildText(text)+'</option>';
+ return (compare?option(-1,'Current setup')+option(-2,'Factory'):at===-1?option(-1,'Custom',true):'')+
+  list.map((b,i)=>option(i,b.name+(compare&&i===current?'  ✓':''))).join('')
+}
+function buildStrip(id){
+ const list=buildsFor(id),at=equippedBuild(id);
+ return '<select id="buildSelect" aria-label="Load saved build" '+(!list.length?'disabled':'')+'>'+buildOptions(id,at)+'</select>'+
+  '<button id="saveBuild">'+stamp('addBuild')+(list.length<BUILD_LIMIT?'Save build':'Replace')+'</button>'+
+  '<button id="manageBuilds" title="Compare stats and manage saved builds">'+stamp('compare')+'Compare</button>'
+}
+function buildPrompt(id,mode,index,back,accept){
+ const list=buildsFor(id),entry=list[index],creating=mode==='save',rename=mode==='rename',naming=creating||rename;
+ const title={save:'Save build',rename:'Rename build',update:'Replace build?',delete:'Delete build?'}[mode];
+ const confirm={save:'Save',rename:'Rename',update:'Replace',delete:'Delete'}[mode];
+ const info=mode==='delete'?'This removes the saved copy. The fitted parts stay on your gun.':
+  mode==='update'?'Replace the saved parts with your current setup. The name stays the same.':
+  creating?'Saves permanent attachments on this browser. Runes and borrowed cores stay separate.':'Use a different name for each build on this gun.';
+ openPanel('naming','<div class="nameBox"><small>'+guns[id].name+' &nbsp; / &nbsp; '+list.length+' of '+BUILD_LIMIT+' saved</small><h1>'+title+'</h1>'+
+  (naming?'<label for="buildName">Build name</label><input id="buildName" type="text" maxlength="'+BUILD_NAME_MAX+'" autocomplete="off" spellcheck="false" placeholder="e.g. Night watch">':
+  '<strong>'+buildText(entry.name)+'</strong>')+
+  '<p id="buildHelp" aria-live="polite">'+info+'</p><div><button id="cancelBuild">Cancel</button><button class="paint" id="confirmBuild">'+confirm+'</button></div></div>',back,'nameScreen');
+ const field=naming?$('#buildName'):null;
+ const help=$('#buildHelp'),confirmButton=$('#confirmBuild');
+ function validate(){
+  if(!field)return true;
+  const name=cleanBuildName(field.value),error=!name?'Enter a name up to '+BUILD_NAME_MAX+' characters.':buildTaken(list,name,index)?'That name is taken on '+guns[id].name+'.':'';
+  help.textContent=error||info;help.className=error?'badName':'';
+  field.setAttribute('aria-invalid',String(!!error));return !error
+ }
+ $('#cancelBuild').onclick=back;
+ confirmButton.onclick=()=>{
+  if(state!=='naming'||!validate())return;
+  const ok=creating?saveBuild(id,field.value):rename?renameBuild(id,index,field.value):
+   mode==='update'?saveBuild(id,entry.name,index):deleteBuild(id,index);
+  if(ok){clack(mode==='delete'?.88:1.64);accept()}
+ };
+ if(field){
+  field.value=rename?entry.name:'';
+  field.oninput=validate;
+  field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.repeat){e.preventDefault();confirmButton.click()}};
+  field.focus();if(rename)field.select()
+ }
+}
+// Only render the column that changed. These temporary canvases share the
+// normal gun and attachment buffers and disappear when the sheet closes.
+function compareBuilds(id,back,left=-1,right=null){
+ const g=guns[id],list=buildsFor(id),at=equippedBuild(id);
+ const firstOther=list.findIndex((_,i)=>i!==at);
+ if(right===null){
+  right=firstOther>=0?firstOther:at>=0?at:-2;
+  if(at>=0)left=right===at?-2:at
+ }
+ const choice=(side,n)=>'<select id="compare'+side+'" aria-label="'+side+' build">'+buildOptions(id,n,true)+'</select>';
+ openPanel('builds','<div class="buildSheet"><header><div><small>'+g.name+' &nbsp; / &nbsp; '+list.length+' of '+BUILD_LIMIT+' saved</small><h1>Compare builds</h1></div>'+
+  '<button id="closeBuilds">Back to Forge</button></header>'+
+  '<div class="matchRow comparePick">'+choice('Left',left)+'<button id="flipBuilds" aria-label="Swap sides">'+stamp('flipBuilds')+'</button>'+choice('Right',right)+'</div>'+
+  '<div class="matchRow matchGuns"><canvas id="leftGun" width="960" height="365"></canvas><small>VS</small><canvas id="rightGun" width="960" height="365"></canvas></div>'+
+  '<div id="matchStats"></div><div id="buildActions"></div></div>',back,'compareScreen');
+ const L=$('#compareLeft'),R=$('#compareRight');
+ $('#closeBuilds').onclick=back;
+ function sample(index,canvas){
+  const src=index===-2?{...Object.fromEntries(fittingKeys.map(k=>[k,0])),rank:0}:
+   index===-1?forge.weapons[id]:{...list[index].parts,rank:forge.weapons[id].rank};
+  const f=fittingsFor(id,null,src);
+  withBuild(id,f,()=>makePreview(id,0,true,canvas));
+  canvas.setAttribute('aria-label',g.name+' · '+(index===-2?'Factory':index===-1?'Current setup':list[index].name));
+  return f
+ }
+ let a,b;
+ function refresh(side){
+  if(side!=='right')a=sample(left,$('#leftGun'));
+  if(side!=='left')b=sample(right,$('#rightGun'));
+  const signed=n=>n===0?'0%':(n>0?'+':'−')+Math.abs(n)+'%';
+  const pct=x=>Math.round(x*100)-100;
+  const spreadWeapon=g.pellets>1||id===4;
+  const stats=[
+   ['Damage',f=>+(g.dmg*rankPower(f)).toFixed(1),1,x=>x+(g.pellets>1?' × '+g.pellets:'')],
+   ['Ammo',f=>f.capacity,1],
+   ['Reload',f=>+(g.reload/f.reload).toFixed(2),-1,x=>x.toFixed(2)+' s'],
+   ['ADS time',f=>Math.round(3890/(g.handle.raise*f.aim)),-1,x=>x+' ms'],
+   ['Draw',f=>Math.round(1000*g.handle.draw/f.draw),-1,x=>x+' ms'],
+   ['Recoil',f=>pct(f.kick),-1,signed],
+   [spreadWeapon?'Spread':'Side kick',f=>pct(spreadWeapon?f.spread:f.kick*f.lateral),-1,signed],
+   ['ADS move',f=>pct(f.speed),1,signed],
+   ['Zoom',f=>+(Math.tan(opts.fov*PI/360)/Math.tan(opts.fov*PI/360*f.zoom)).toFixed(2),0,x=>x+'×']
+  ];
+  if(a.rail===3||b.rail===3)stats.push(['Headshots',f=>f.rail===3?15:0,1,signed]);
+  let rows='';
+  for(const [label,read,dir,format=String] of stats){
+   const x=read(a),y=read(b),lead=Math.sign((x-y)*dir);
+   rows+='<div class="matchRow statLine"><b class="'+(lead>0?'better':'')+'">'+format(x)+'</b><span>'+label+'</span><b class="'+(lead<0?'better':'')+'">'+format(y)+'</b></div>'
+  }
+  const different=Object.keys(mountLabels).filter(key=>a[key]!==b[key]);
+  const selectedName=list[right]?.name;
+  const score=index=>{
+   if(!practice||!kit[id]?.tests)return;
+   return index===-2?kit[id].tests[1]:index===-1?kit[id].tests[0]:kit[id].buildScores?.get(list[index])
+  };
+  const tally=t=>t?.shots?Math.round(100*t.hits/t.shots)+'% · '+t.hits+'/'+t.shots:'—';
+  if(score(left)?.shots||score(right)?.shots)rows+='<div class="matchRow statLine"><b>'+tally(score(left))+'</b><span>Range hits</span><b>'+tally(score(right))+'</b></div>';
+  $('#matchStats').innerHTML=rows+'<div class="matchDiff">'+different.map(k=>'<div class="matchRow"><span>'+sockets[k][a[k]][0]+'</span><small>'+mountLabels[k]+'</small><span>'+sockets[k][b[k]][0]+'</span></div>').join('')+'</div>'+
+   '<p class="statKey">'+(!forgeSaved?'Storage unavailable. Changes last for this session.':'<b>Teal</b> marks the better stat. Changes are relative to factory. Loans excluded.')+'</p>';
+  const equipped=right===at;
+  $('#buildActions').innerHTML=(right<0?'<p>'+(list.length?'Choose a saved build on the right to equip or edit it.':'Save your first build in the Forge.')+'</p>':
+   '<div><strong class="editTarget">'+buildText(selectedName)+'</strong><button id="renameBuild">Rename</button><button id="updateBuild" '+(sameParts(forge.weapons[id],list[right].parts)?'disabled':'')+' title="Replace with current setup">Replace</button><button id="deleteBuild">Delete</button></div>'+
+   '<button id="equipBuild" class="paint" '+(equipped?'disabled':'')+'>'+(equipped?'Equipped':'Equip right')+'</button>');
+  if(right<0)return;
+  const go=()=>compareBuilds(id,back,left,right);
+  $('#renameBuild').onclick=()=>buildPrompt(id,'rename',right,go,go);
+  $('#updateBuild').onclick=()=>buildPrompt(id,'update',right,go,()=>back('Updated '+selectedName+'.'));
+  $('#deleteBuild').onclick=()=>buildPrompt(id,'delete',right,go,()=>compareBuilds(id,back));
+  $('#equipBuild').onclick=()=>{
+   if(state==='builds'&&equipBuild(id,right)){clack(1.54);back(selectedName+' equipped.')}
+  }
+ }
+ L.onchange=()=>{left=Number(L.value);refresh('left')};
+ R.onchange=()=>{right=Number(R.value);refresh('right')};
+ $('#flipBuilds').onclick=()=>{
+  [left,right]=[right,left];L.value=String(left);R.value=String(right);refresh()
+ };
+ refresh()
+}
+// Only show the quick controls for weapons with named builds.
+function quickOptions(id,range){
+ if(range&&rangeStock)return '<option value="-1" disabled selected>Factory</option>'+buildsFor(id).map((b,j)=>'<option value="'+j+'">'+buildText(b.name)+'</option>').join('');
+ return buildOptions(id,equippedBuild(id))
+}
+function quickBuilds(range){
+ const items=(range?[action()]:kit).map((a,i)=>{
+  if(!buildsFor(a.id).length)return '';
+  return '<label><small>'+guns[a.id].name+'</small><select id="quickBuild'+i+'" aria-label="'+guns[a.id].name+' build">'+quickOptions(a.id,range)+'</select></label>'
+ }).join('');
+ return items?'<div class="quickBuilds">'+items+'</div>':''
+}
+function wireQuickBuilds(range){
+ (range?[action()]:kit).forEach((a,i)=>{
+  if(!buildsFor(a.id).length)return;
+  const select=$('#quickBuild'+i);
+  select.onchange=()=>{
+   if(!equipBuild(a.id,Number(select.value)))return;
+   clack(1.47);
+   if(range){play();message(a.buildName)}
+   else{select.innerHTML=quickOptions(a.id,false);select.blur()}
+  }
+ })
+}
+function advanceBuild(step){
+ let index=slot;
+ if(state==='perk'&&!buildsFor(kit[index].id).length)index=1-index;
+ const a=kit[index];
+ if(!cycleBuild(a.id,step)){
+  if(practice)message('Save a build in the Forge  ·  G');
+  return
+ }
+ clack(1.44);
+ if(practice)message(a.buildName);
+ else{
+  const menu=$('#quickBuild'+index);
+  menu.innerHTML=quickOptions(a.id,false);
+  menu.value=String(equippedBuild(a.id))
+ }
+}
 let rangeReturn=null;
 // G opens the same workbench for the gun in hand. Normal and comparison
 // mode share a profile, so editing stock never overwrites the equipped gun.
@@ -119,9 +292,7 @@ function rangeForge(id=slot){
  if(!practice)return;
  forgeSheet(guns.map(g=>g.id),rangeLoan?.wave||0,rangeLoan,v=>{rangeLoan=v;syncFittings()},(_,chosen)=>{
   if(rangeStock)toggleRangeStock();
-  slot=chosen;resetKick();resetTargets()
-  swapping=reload=null;inspect=autodelay=shotKick=flash=0;
-  const a=action();a.ammo=weaponCap();a.age=3;a.pattern=a.burst=a.sequence=a.cool=a.nextPulse=0;
+  slot=chosen;resetRangeWeapon();
   play();message(gun().name+'   ·   Forge build')
  },id,'range')
 }
@@ -138,7 +309,7 @@ function testInRange(id,ids,loan,mods,run,back){
  for(const [k,r] of runes)kit[k].mod=r;
  announce(gun().name+'   ·   Firing range',1.3)
 }
-function forgeSheet(ids,n,loan,set,back,selected=0,context='siege',mods=null,category='optic'){
+function forgeSheet(ids,n,loan,set,back,selected=0,context='siege',mods=null,category='optic',notice=''){
  if(!ready())return;
  const range=context==='range',live=context==='live';
  let pos=selected,rotation=0,pending=null,purchaseLock=false,focusKey='',tab=category;
@@ -146,7 +317,7 @@ function forgeSheet(ids,n,loan,set,back,selected=0,context='siege',mods=null,cat
  const source=range?'Firing range':n?'Abbey Siege &nbsp; / &nbsp; Wave '+n:'Siege &nbsp; / &nbsp; Loadout';
  const shell='<div class="smith"><header><div><small>'+source+'</small><h1>Weapon Forge</h1></div>'+
   '<div class="bank" id="balance"></div></header><div class="workbench"><div class="benchMain">'+
-  '<div id="forgeTabs"'+(range?' class="picker"':'')+'></div><div class="gunStage"><canvas id="forgeModel" width="960" height="365" title="Drag to rotate"></canvas>'+
+  '<div id="forgeTabs"'+(range?' class="picker"':'')+'></div><div id="buildBar"></div><div class="gunStage"><canvas id="forgeModel" width="960" height="365" title="Drag to rotate"></canvas>'+
   '<div class="forgeStats" id="forgeStats"></div></div><div id="forgeLevel"></div></div>'+
   '<div class="mounts" id="mounts"></div></div><footer><p class="forgeNote" id="forgeNote" aria-live="polite"></p>'+
   (range?'':'<button id="testBuild">'+stamp('target')+'Test in range</button>')+
@@ -195,6 +366,20 @@ function forgeSheet(ids,n,loan,set,back,selected=0,context='siege',mods=null,cat
   $('#balance').innerHTML=stamp('ember')+'<b>'+forge.embers+'</b> Embers';
   $('#forgeTabs').innerHTML=range?'<button aria-label="Previous weapon" data-pos="'+((pos+9)%10)+'">‹</button><div><small>'+g.kind+' &nbsp; / &nbsp; '+(id+1)+' of '+ids.length+'</small>'+g.name+'</div><button aria-label="Next weapon" data-pos="'+((pos+1)%10)+'">›</button>':
    ids.map((k,j)=>'<button data-pos="'+j+'" aria-pressed="'+(pos===j)+'"><small>'+(j?'Secondary':'Primary')+'</small>'+guns[k].name+'</button>').join('');
+  $('#buildBar').innerHTML=buildStrip(id);
+  const reopen=(note='')=>forgeSheet(ids,n,loan,set,back,pos,context,mods,tab,typeof note==='string'?note:'');
+  $('#buildSelect').onchange=e=>{
+   const mag=fit.mag;
+   if(!equipBuild(id,Number(e.target.value)))return;
+   focusKey='#buildSelect';clack(1.54);
+   const changed=live&&mag!==1&&forge.weapons[id].mag===1&&siege.cleared!==wave;
+   render(buildsFor(id)[equippedBuild(id)].name+' equipped.'+(changed?' Reload for the extra rounds.':''))
+  };
+  $('#saveBuild').onclick=()=>{
+   if(buildsFor(id).length===BUILD_LIMIT){compareBuilds(id,reopen);return}
+   buildPrompt(id,'save',-1,reopen,()=>reopen(buildsFor(id)[equippedBuild(id)].name+' saved on this browser.'))
+  };
+  $('#manageBuilds').onclick=()=>compareBuilds(id,reopen);
   canvas.setAttribute('aria-label',g.name+' · '+fittingKeys.filter(k=>fit[k]).map(k=>sockets[k][fit[k]][0]).join(', ')+'. Drag to rotate.');
   $('#forgeStats').innerHTML=forgeStats(g,fit);
   $('#forgeLevel').innerHTML='<div class="rankRow"><span class="gradeBar" aria-label="Rank '+r+' of 5">'+
@@ -208,7 +393,7 @@ function forgeSheet(ids,n,loan,set,back,selected=0,context='siege',mods=null,cat
     stamp(mountMarks[k][fit[k]||1])+'<span>'+mountLabels[k]+'</span><em>'+sockets[k][fit[k]][0]+'</em></button>').join('')+'</div>'+group(tab,fit,borrowed,g);
   const loanCopy=loan?sockets.core[loan.core][0]+' on '+guns[loan.id].name+' for wave '+n+'.':trial&&r<sockets.core[trial][2]?'Borrow a core for one wave.':'Earn Embers in Siege.';
   $('#forgeNote').textContent=!forgeSaved?'Storage unavailable. Changes last for this session.':note||
-   (tab==='core'?loanCopy:'Saved per weapon. Tap a fitted part to remove it.');
+   (tab==='core'||borrowed?loanCopy:buildsFor(id).length?'Manage saved builds in Compare.':'Save up to six builds per gun.');
   panel.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>{
    pos=+b.dataset.pos;focusKey='[data-pos="'+pos+'"]';rotation=0;render()
   });
@@ -241,7 +426,7 @@ function forgeSheet(ids,n,loan,set,back,selected=0,context='siege',mods=null,cat
   if(redraw)model();
   if(focusKey&&document.activeElement===document.body)panel.querySelector(focusKey)?.focus?.({preventScroll:true})
  }
- render()
+ render(notice)
 }
 function runForge(back,n,selected=slot){
  // In the blessing screen, the next wave is the only eligible loan.
@@ -278,7 +463,7 @@ function showBuild(back){
  openPanel('build','<div class="kicker">Abbey Siege &nbsp; / &nbsp; Wave '+wave+'</div><h1>Your build</h1>'+
   '<div class="buildGuns">'+kit.map(w=>{
    const n=siege.cleared===wave?wave+1:wave,f=fittingsFor(w.id,siege.loan?.wave===n?siege.loan:null);
-   return '<div><b>'+guns[w.id].name+' &nbsp; '+grade[f.rank]+'</b><span>'+(fittingKeys.filter(k=>f[k]).map(k=>sockets[k][f[k]][0]).join(' · ')||'Factory parts')+(siege.loan?.wave===n&&siege.loan.id===w.id?' (loan)':'')+'</span></div>'
+   return '<div><b>'+guns[w.id].name+' &nbsp; '+grade[f.rank]+(w.buildName?'<em>'+buildText(w.buildName)+'</em>':'')+'</b><span>'+(fittingKeys.filter(k=>f[k]).map(k=>sockets[k][f[k]][0]).join(' · ')||'Factory parts')+(siege.loan?.wave===n&&siege.loan.id===w.id?' (loan)':'')+'</span></div>'
   }).join('')+'</div><small>Run blessings &nbsp; · &nbsp; '+P.hp+' / '+P.max+' HP</small>'+
   (rows?'<ul class="buildList">'+rows+'</ul>':'<p>Choose your first blessing after wave 1.</p>')+
   '<div class="boonGuide"><small>Temporary relics</small>'+boons.map((b,i)=>'<div><b style="color:'+b[2]+'">◆ &nbsp;'+b[0]+(siege.buffs[i]>0?' · '+Math.ceil(siege.buffs[i])+'s':'')+'</b><span>'+b[1]+'</span></div>').join('')+'</div>'+
@@ -289,11 +474,12 @@ function pause(){
  if(!['play','settings','kit','build','forge'].includes(state))return;
  let hint=royale?'Stay inside the white circle. Loot supplies by walking over them. Sirens lure infected and explode after three seconds.':practice?(touchMode?'Test all ten weapons with unlimited reserves.':'1–0 select weapon · B compares builds · G opens the Forge'):siege.tip;
  let retry=siege?.saved?readSiegeSave():null;
- openPanel('paused','<div class="kicker">'+(royale?'Zombie Royale  /  '+BR.alive+' alive':practice?'Firing range':'Wave '+wave+' of '+SIEGE_MAX)+'</div><h1>Paused</h1><p style="text-align:center">'+hint+'</p><div class="links"><button class="paint" id="resume">'+icon('play')+'Resume</button>'+(practice?forgeButton()+'<button id="compare">'+(rangeStock?'Use Forge build':'Compare with factory')+'</button><button id="select">Choose weapon</button>':siege?forgeButton()+'<button id="pack">Your build</button>':'')+'<button id="options">Settings &amp; controls</button><button id="again">Restart '+(practice?'range':retry?'wave':'run')+'</button><button id="exit">'+(practice&&rangeReturn?'Return to Forge':'Main menu')+'</button></div>'+
+ openPanel('paused','<div class="kicker">'+(royale?'Zombie Royale  /  '+BR.alive+' alive':practice?'Firing range':'Wave '+wave+' of '+SIEGE_MAX)+'</div><h1>Paused</h1><p style="text-align:center">'+hint+'</p>'+(practice?quickBuilds(true):'')+'<div class="links"><button class="paint" id="resume">'+icon('play')+'Resume</button>'+(practice?forgeButton()+'<button id="compare">'+(rangeStock?'Use Forge build':'Compare with factory')+'</button><button id="select">Choose weapon</button>':siege?forgeButton()+'<button id="pack">Your build</button>':'')+'<button id="options">Settings &amp; controls</button><button id="again">Restart '+(practice?'range':retry?'wave':'run')+'</button><button id="exit">'+(practice&&rangeReturn?'Return to Forge':'Main menu')+'</button></div>'+
   (siege?'<small class="saveNote">'+(retry?'Saved at the start of wave '+wave:wave===1?'First save after wave 1':'Local saves unavailable')+'</small>':''),play);
  $('#resume').onclick=play;$('#options').onclick=()=>settings(true);$('#exit').onclick=practice&&rangeReturn?rangeReturn:home;
  $('#again').onclick=()=>royale?start(false,true,BR.drop):retry?start(false,false,0,retry):launch(practice);
  if(practice){
+  wireQuickBuilds(true);
   $('#select').onclick=()=>armory(true);$('#workshop').onclick=()=>rangeForge();
   $('#compare').onclick=()=>{toggleRangeStock();play()};
   $('#again').onclick=()=>{
@@ -325,10 +511,10 @@ function choosePerk(previous=[],shown=null){
   '<h1>Choose a blessing</h1><div class="forgeAward">'+
   (siege.earned?'<span>+'+siege.earned+' Embers</span>':'')+forgeButton()+
   (siege.loan?.wave===wave+1?'<span>'+sockets.core[siege.loan.core][0]+' loan</span>':'')+
-  '</div><div class="perks">'+cards+'</div>'+
+  '</div>'+quickBuilds(false)+'<div class="perks">'+cards+'</div>'+
   '<div class="nextWave"><small>Wave '+(wave+1)+' &nbsp; '+hint+plan.name+'</small><p>'+plan.hint+'</p></div>'+
   '<div class="altarActions"><button id="reroll" '+(!siege.rerolls?'disabled':'')+'>Reroll &nbsp; ×'+siege.rerolls+'</button><span>'+(touchMode?'Pick one to continue':'Select 1–3')+'</span><button id="pack">Your build</button></div>';
- openPanel('perk',html,null,'altar');
+ openPanel('perk',html,null,'altar');wireQuickBuilds(false);
  panel.querySelectorAll('[data-perk]').forEach(b=>b.onclick=()=>{
   if(state!=='perk'||!bless(+b.dataset.perk))return;
   newWave();play()
@@ -364,7 +550,7 @@ function settings(paused=false){
  for(let [k,name,minv,maxv] of [['vol','Sound volume',0,100],['sens','Hip sensitivity',25,220],['ads','ADS sensitivity',10,220],['fov','Field of view',60,100]])html+='<label class="row slider" for="'+k+'"><span>'+name+' <output for="'+k+'" id="'+k+'Val">'+opts[k]+'</output></span><input aria-label="'+name+'" type="range" min="'+minv+'" max="'+maxv+'" value="'+opts[k]+'" id="'+k+'"></label>';
  html+='<label class="row">Render quality<select id="quality">'+['Auto','High','Balanced','Performance'].map(t=>'<option '+(t===opts.quality?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
  for(let [k,name]of [['shake','Camera shake'],['autos','Auto reload'],['fps','Show FPS'],['film','Filmic lighting'],['bloom','Bloom'],['water','Harbor water & reflections']])html+='<label class="row">'+name+'<input type="checkbox" id="'+k+'" '+(opts[k]?'checked':'')+'></label>';
- html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash'],['Sprint','Full stick'],['Siege jump','Jump']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Range Forge','G'],['Compare','B'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
+ html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash'],['Sprint','Full stick'],['Siege jump','Jump']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Range Forge','G'],['Compare','B'],['Cycle builds','[ / ]'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
  openPanel('settings',html,close,'settings');$('#done').onclick=close;
  panel.querySelectorAll('input,select').forEach(b=>b.oninput=()=>{let k=b.id;opts[k]=b.type==='checkbox'?b.checked:k==='quality'?b.value:Number(b.value);
  if(b.type==='range')$('#'+k+'Val').textContent=b.value;if(k==='vol'){opts.mute=false;unlock();volume()}if(k==='fov')calibrateSights();save()})
@@ -393,7 +579,7 @@ function armory(inRange=false){
  function setRune(){
   if(kit[k].mod===localMod)return;
   kit[k].mod=localMod;
-  kit[k].tests=[{hits:0,shots:0},{hits:0,shots:0}]
+  resetBuildScores(kit[k],true)
  }
  $('#accept').onclick=()=>{if(inRange){setRune();play();swapping=null;requestSwap(k)}else home()};
  let img=$('#inspect'),startX,pending=null,rotation=0;
@@ -476,7 +662,12 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('blur',()=>{if(state==='play')pause();else clearInput()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(state==='play')pause();else mixFX.flush()}});
 document.addEventListener('keydown',e=>{
- let k=e.code;if(e.metaKey||e.ctrlKey||e.altKey)return;
+ let k=e.code;if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
+ if(state==='naming'&&k!=='Escape')return;
+ if((k==='BracketLeft'||k==='BracketRight')&&(state==='perk'||practice&&state==='play')){
+  e.preventDefault();if(!e.repeat)advanceBuild(k==='BracketLeft'?-1:1);return
+ }
+ if(e.target?.tagName==='SELECT'&&k!=='Escape')return;
  if(state!=='play'){
  if(e.repeat)return;
  if(state==='perk'&&/^Digit[1-3]$/.test(k)){panel.querySelectorAll('[data-perk]')[Number(k.slice(-1))-1]?.click();return}

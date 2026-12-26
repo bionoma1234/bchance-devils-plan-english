@@ -450,3 +450,127 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
  .rankRow small{font-size:.77em}
 }
 
+/* Named builds. The workbench exposes only the current pick and two actions. */
+.benchMain{grid-template-rows:auto auto 1fr auto;min-width:0}
+#buildBar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:stretch;gap:.5em}
+#buildBar button,#buildBar select,.buildSheet select,.quickBuilds select,#closeBuilds{
+ border:1px solid #cfa87250;background-color:#171821d9;color:var(--bone);min-height:38px;letter-spacing:.025em;
+ font:700 1em var(--small);border-radius:3px
+}
+#buildBar select,.buildSheet select,.quickBuilds select{min-width:0;width:100%;padding:.65em 2.25em .65em .95em;text-overflow:ellipsis;color-scheme:dark;letter-spacing:0}
+#buildBar button,#closeBuilds{padding:.57em .93em;gap:.48em;color:var(--gold);font-size:.92em}
+#buildBar .icon{width:1.28em;height:1.28em;stroke-width:2.15}
+#buildBar select:disabled{color:#dac6ab;cursor:default;opacity:.8}
+#buildBar :enabled:hover,#buildBar :focus-visible,.buildSheet select:is(:hover,:focus-visible),#closeBuilds:hover,.quickBuilds select:is(:hover,:focus-visible),#buildName:focus{
+ border-color:#ffc77e;background-color:#3e2824;box-shadow:0 0 0 1px #fa9b3636
+}
+.quickBuilds{display:flex;max-width:min(89vw,720px);align-items:center;justify-content:center;gap:.85em}
+.quickBuilds label{display:flex;align-items:center;gap:.82em;min-width:0}
+.quickBuilds select{width:min(36vw,205px);font:700 clamp(13px,1.7vh,18px) var(--small);padding-block:.48em}
+.quickBuilds small{white-space:nowrap;font-size:clamp(11px,1.5vh,16px);letter-spacing:.08em}
+#panel.altar:has(.quickBuilds){gap:clamp(8px,1.75vh,21px)}
+.buildGuns em{display:block;font:600 .94em var(--small);color:#93eddc;margin-top:.35em;overflow-wrap:anywhere}
+.buildGuns b{min-width:29%}
+#panel:has(.quickBuilds) :is(button,select,label){touch-action:pan-y}
+#panel.nameScreen,#panel.compareScreen{
+ --line:#dbb7823a;--teal:#90e7d5;--soft:#dec9b8;
+ background:radial-gradient(ellipse at 22% 39%,#4a252395,transparent 60%),linear-gradient(122deg,#10121afc,#0a1019fd);
+ font-size:clamp(13px,min(1.4vw,2.05vh),19px);padding:3vh 5vw;overscroll-behavior:contain
+}
+.nameScreen *,.compareScreen *{touch-action:pan-y}
+.nameBox{width:min(90vw,432px);display:grid;gap:1.1em;text-align:left;padding:clamp(21px,4vmin,44px);border:1px solid #dbb78259;background:linear-gradient(145deg,#291e21,#0f1622 70%);box-shadow:0 14px 70px #03060c60}
+.nameBox h1,.buildSheet h1{text-align:left;font-size:clamp(26px,4.8vmin,52px)}
+.nameBox label{margin-bottom:-.64em;font-size:.92em;color:var(--soft)}
+#buildName{width:100%;min-width:0;padding:.84em .83em;border-radius:3px;font-size:max(16px,1.1em);user-select:text;-webkit-user-select:text;cursor:text;background:#131622;border:1px solid #b7966785;touch-action:auto}
+#buildName::placeholder{color:#bcaba4}
+#buildName[aria-invalid=true]{border-color:#ff9268}
+.nameBox strong{font-size:1.35em;overflow-wrap:anywhere;color:var(--teal)}
+#buildHelp,.statKey,#buildActions p{font:500 max(12px,.93em)/1.42 var(--small);color:var(--soft)}
+#buildHelp{min-height:2.84em}#buildHelp.badName{color:#ff9e7a}
+.nameBox>div,.buildSheet header,#buildActions,#buildActions>div{display:flex;align-items:center;justify-content:space-between;gap:1em}
+#confirmBuild,#equipBuild{font-size:1.08em;padding:.84em 1.9em}
+#cancelBuild,#buildActions>div button{font:700 .92em var(--small);letter-spacing:.05em;min-height:38px}
+#cancelBuild{padding-right:1em}
+.buildSheet{width:min(100%,108vh,990px);display:grid;gap:1.1vh;padding-block:1px}
+.buildSheet header{margin-bottom:.9vh}
+.buildSheet header small{display:block;font-size:.78em;margin-bottom:.48em}
+.matchRow{display:grid;grid-template-columns:minmax(0,1fr) 24% minmax(0,1fr);text-align:center;align-items:center}
+.comparePick select{color:var(--bone);font-size:1.08em}
+#flipBuilds{font-size:1.54em;min-height:38px;color:var(--gold)}
+.matchGuns{background:radial-gradient(ellipse at 20% 58%,#fc6f3418,transparent 31%),radial-gradient(ellipse at 80% 58%,#fc6f3418,transparent 31%)}
+.matchGuns canvas{width:100%;height:clamp(72px,14vh,170px);object-fit:contain;filter:drop-shadow(0 7px 5px #0007)}
+.matchGuns small{font:900 1.25em var(--font);letter-spacing:.02em;color:#edbe87aa}
+#matchStats{font-variant-numeric:tabular-nums}
+.statLine{border-top:1px solid #cfa87226;padding-block:.32em}
+.statLine:nth-of-type(odd){background:#ffe0b505}
+.statLine span,.matchDiff small{font:700 .79em var(--small);text-transform:uppercase;letter-spacing:.08em;color:#ecc793}
+.statLine b{font:700 1.03em var(--small);color:#f5decd}
+.statLine .better,.statKey b{color:var(--teal)}
+.statLine .better:before{content:"";display:inline-block;vertical-align:.17em;width:.41em;height:.41em;margin-left:-.9em;margin-right:.49em;background:var(--teal);transform:rotate(45deg)}
+.matchDiff:not(:empty){margin-top:.25em;border-top:1px solid var(--line);padding-top:.42em}
+.matchDiff .matchRow{font-size:.94em;font-weight:500;min-height:1.55em}
+.matchDiff span{color:#e9d8ce}
+.statKey{margin-top:.58em;text-align:center;font-size:max(11.5px,.86em)}
+#buildActions{padding:1.1vh 0 .5vh;min-height:3.9em;position:sticky;bottom:0;background:#10131dfa;z-index:2;border-top:1px solid var(--line)}
+#buildActions p{width:100%;text-align:center}
+#buildActions>div{gap:1.3em;padding-inline:.4em}
+#buildActions button:disabled{cursor:default;opacity:.57;transform:none}
+#deleteBuild{color:#ff9b84}
+#equipBuild:disabled{background:#1f3032;color:var(--teal);opacity:1!important;text-shadow:none}
+#equipBuild:disabled:before,#equipBuild:disabled:after{display:none}
+@media(min-aspect-ratio:1/1) and (min-width:611px){
+ .benchMain{gap:1.15vh}
+ #forgeModel{height:clamp(105px,23.5vh,310px)}
+ .smith{gap:1.72vh}
+ #panel.forgeScreen{padding-block:2.9vh}
+ .smith footer{padding-top:1.6vh}
+}
+@media(max-aspect-ratio:1/1),(max-width:730px){
+ .benchMain{gap:.77vh}
+ #buildBar{gap:.42em}
+ #buildBar select{padding-left:.61em;padding-right:1.65em;background-size:10px;background-position:right .54em center}
+ #buildBar button{padding-inline:.66em;font-size:.91em;gap:.36em;letter-spacing:0}
+ #buildBar .icon{width:1.18em;height:1.18em}
+ .quickBuilds label{display:grid;gap:.28em}
+ .quickBuilds select{width:min(40vw,198px);font-size:13px;min-height:35px}
+ .quickBuilds label:only-child select{width:min(60vw,238px)}
+ .quickBuilds small{text-align:center;font-size:10px}
+ #panel.compareScreen{padding:3.2vh 4vw 0}
+ .buildSheet{max-width:620px;gap:1.1vh}
+ .buildSheet header{padding-right:45px}
+ .buildSheet h1{font-size:clamp(23px,6.7vw,36px)}
+ .buildSheet header small{font-size:11px;letter-spacing:.09em}
+ .buildSheet .matchRow{grid-template-columns:minmax(0,1fr) 27% minmax(0,1fr)}
+ .buildSheet :is(.comparePick,.matchGuns){grid-template-columns:minmax(0,1fr) 12% minmax(0,1fr)}
+ .matchGuns canvas{height:clamp(66px,10.2vh,122px);width:110%;margin-left:-5%}
+ .comparePick select{font-size:13px;padding:.72em 1.7em .72em .65em;background-size:10px;background-position:right .55em center}
+ #flipBuilds{font-size:1.32em}
+ #closeBuilds{display:none}
+ .statLine{padding-block:.53em}
+ .statLine span,.matchDiff small{font-size:.78em}
+ .statKey{font-size:11.6px;text-wrap:balance}
+ .matchDiff .matchRow{font-size:.96em;min-height:1.85em}
+ #buildActions{flex-direction:column;gap:.42em;padding:.5vh 0 max(1.3vh,env(safe-area-inset-bottom))}
+ #buildActions>div{justify-content:space-around;width:100%;gap:.7em}
+ #equipBuild{width:100%;font-size:1.18em}
+}
+@media(max-width:380px){
+ #buildBar button .icon{display:none}
+ .mountTabs button em{line-height:1.05}
+}
+@media(max-height:580px) and (min-aspect-ratio:1/1){
+ #buildBar button,#buildBar select,#closeBuilds,.quickBuilds select{font-size:11px;min-height:27px;padding-block:.3em}
+ #panel.altar:has(.quickBuilds){gap:1vh}
+ #forgeModel{height:20vh}
+ .buildSheet{width:min(90vw,710px)}
+ .buildSheet header{padding-right:43px}
+ .matchGuns canvas{height:17vh}
+ .statLine{padding-block:.25em}
+}
+
+.editTarget{display:block;font:700 1em var(--small);color:var(--teal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(21vw,210px)}
+@media(max-width:730px),(max-aspect-ratio:1/1){
+ #buildActions>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+ .editTarget{grid-column:1/-1;max-width:none;text-align:center;line-height:1.4}
+}
+

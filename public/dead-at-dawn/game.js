@@ -88,7 +88,8 @@ function start(pr,br=false,drop=0,checkpoint=null,loan=null){
  P={sprint:0,land:0,x:0,z:11.4,h:0,vy:0,pitch:0,yaw:0,rise:0,drift:0,sight:0,sightVelocity:0,turnX:0,turnY:0,recoil:null,hp:100,max:100,cd:0,dash:0,mx:0,mz:0,inv:0,vx:0,vz:0};
  kit=pr?guns.map(g=>wpn(g.id,opts.mods[g.id===opts.slots[1]?1:0])):opts.slots.map((id,j)=>wpn(id,opts.mods[j]));
  slot=pr?opts.slots[0]:0;resetKick();clearEffects();if(br){startRoyale(drop);play();return}
- if(pr){for(const a of kit)a.tests=[{hits:0,shots:0},{hits:0,shots:0}];syncFittings(true);setupProps();queue=[];targets.forEach(([x,z,j],k)=>{spawn(j,x,z,true);enemies[k].anchor=x;enemies[k].rail=k===3?1.37:k===4?.84:0});announce('Firing range',1.7)}
+ if(pr){for(const a of kit)resetBuildScores(a,true);
+  syncFittings(true);setupProps();queue=[];targets.forEach(([x,z,j],k)=>{spawn(j,x,z,true);enemies[k].anchor=x;enemies[k].rail=k===3?1.37:k===4?.84:0});announce('Firing range',1.7)}
  else{if(checkpoint)restoreSiege(checkpoint);else siege.loan=validLoan(loan,1,opts.slots);newWave(!!checkpoint)}
  play()
 }
@@ -152,6 +153,41 @@ const masterwork=[
  ['Final word','The last shell deals 30% more damage.']
 ];
 const forgeInt=(v,cap)=>Number.isInteger(v)&&v>=0&&v<=cap?v:0;
+// Named builds are snapshots of permanent sockets. Ranks belong to the
+// weapon and loans belong to a wave. Neither can be copied into a slot.
+const BUILD_LIMIT=6,BUILD_NAME_MAX=24;
+function cleanBuildName(value){
+ if(typeof value!=='string')return '';
+ const name=value.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim();
+ return name.length<=BUILD_NAME_MAX?name:''
+}
+function buildTaken(list,name,except=-1){
+ const folded=name.toLowerCase();
+ return list.some((b,i)=>i!==except&&b.name.toLowerCase()===folded)
+}
+function legalParts(parts,rank){
+ return parts&&fittingKeys.every(k=>Number.isInteger(parts[k])&&sockets[k][parts[k]]?.[2]<=rank)
+}
+function copyParts(from){
+ const parts={};
+ for(const key of fittingKeys)parts[key]=from[key];
+ return parts
+}
+const sameParts=(a,b)=>fittingKeys.every(k=>a[k]===b[k]);
+function readBuilds(data,weapons){
+ const selected=weapons.map(()=>-1);
+ const builds=weapons.map((w,id)=>{
+  const list=[],stored=data.builds?.[id];
+  if(Array.isArray(stored))for(let i=0;i<min(stored.length,BUILD_LIMIT);i++){
+   const entry=stored[i],name=cleanBuildName(entry?.name);
+   if(!name||buildTaken(list,name)||!legalParts(entry?.parts,w.rank))continue;
+   if(data.selected?.[id]===i&&sameParts(w,entry.parts))selected[id]=list.length;
+   list.push({name,parts:copyParts(entry.parts)})
+  }
+  return list
+ });
+ return {builds,selected}
+}
 function readForge(){
  let data=null;
  try{data=JSON.parse(localStorage[FORGE_KEY]||'null')}catch{}
@@ -168,12 +204,94 @@ function readForge(){
  for(const [run,n] of Object.entries(data.rewards||{}).slice(-12)){
   if(validRunId(run))rewards[run]=forgeInt(n,50)
  }
- return {v:1,embers:forgeInt(data.embers,9999999),weapons,rewards}
+ return {v:1,embers:forgeInt(data.embers,9999999),weapons,rewards,...readBuilds(data,weapons)}
 }
 function validRunId(id){return typeof id==='string'&&/^(run|old)-[a-z0-9-]{1,65}$/.test(id)}
 let forge=readForge(),forgeSaved=true,forgePreview=null,forgeSerial=0;
 function saveForge(){
  try{localStorage[FORGE_KEY]=JSON.stringify(forge);forgeSaved=true}catch{forgeSaved=false}
+}
+const buildsFor=id=>Number.isInteger(id)&&forge.builds[id]||[];
+function equippedBuild(id){
+ const i=Number.isInteger(id)?forge.selected[id]:-1;
+ return Number.isInteger(i)&&buildsFor(id)[i]&&sameParts(forge.weapons[id],forge.builds[id][i].parts)?i:-1
+}
+function buildLabel(a){
+ const list=buildsFor(a.id);
+ a.buildCount=list.length;a.buildName=list[equippedBuild(a.id)]?.name||''
+}
+function saveBuild(id,name,at=-1){
+ const w=Number.isInteger(id)&&forge.weapons[id],list=buildsFor(id);
+ name=cleanBuildName(name);
+ if(!w||!name||!Number.isInteger(at)||buildTaken(list,name,at))return false;
+ if(at===-1){if(list.length>=BUILD_LIMIT)return false;at=list.length}
+ else if(!list[at])return false;
+ const a=practice&&kit[id];
+ if(a?.buildScores)a.buildScores.delete(list[at]);
+ list[at]={name,parts:copyParts(w)};
+ forge.selected[id]=at;
+ if(a?.tests){
+  a.tests[0]={...a.tests[0]};
+  (a.buildScores??=new Map()).set(list[at],a.tests[0])
+ }
+ for(const gun of kit)if(gun.id===id)buildLabel(gun);
+ saveForge();return true
+}
+function renameBuild(id,index,name){
+ const list=buildsFor(id);
+ name=cleanBuildName(name);
+ if(!name||!Number.isInteger(index)||!list[index]||buildTaken(list,name,index))return false;
+ list[index].name=name;
+ for(const gun of kit)if(gun.id===id)buildLabel(gun);
+ saveForge();return true
+}
+function deleteBuild(id,index){
+ const list=buildsFor(id);
+ if(!Number.isInteger(index)||!list[index])return false;
+ const at=equippedBuild(id);
+ if(practice)kit[id]?.buildScores?.delete(list[index]);
+ list.splice(index,1);
+ forge.selected[id]=at===index?-1:at>index?at-1:at;
+ for(const gun of kit)if(gun.id===id)buildLabel(gun);
+ saveForge();return true
+}
+function equipBuild(id,index){
+ const entry=Number.isInteger(index)&&buildsFor(id)[index];
+ if(!entry||!legalParts(entry.parts,forge.weapons[id].rank))return false;
+ // Keep the entire switch atomic. Intermediate magazine sizes and locked
+ // or borrowed cores must never be applied to a live weapon.
+ const changed=equippedBuild(id)!==index;
+ Object.assign(forge.weapons[id],entry.parts);
+ forge.selected[id]=index;
+ const a=practice&&kit[id],stock=practice&&rangeStock;
+ if(stock)rangeStock=false;
+ syncFittings(stock,stock?null:id);
+ if(a?.tests){
+  const scores=a.buildScores??=new Map();
+  if(!scores.has(entry))scores.set(entry,changed?{hits:0,shots:0}:a.tests[0]);
+  a.tests[0]=scores.get(entry);
+  if(a===action())resetRangeWeapon();
+  else{a.ammo=weaponCap(a);a.pattern=a.burst=a.sequence=a.cool=a.nextPulse=0;a.age=3}
+ }
+ if(changed)saveForge();
+ return true
+}
+function cycleBuild(id,step=1){
+ const count=buildsFor(id).length,at=equippedBuild(id);
+ if(!count||!Number.isInteger(step)||!step)return false;
+ return equipBuild(id,at<0?(step<0?count-1:0):((at+step)%count+count)%count)
+}
+function resetBuildScores(a,stock=false){
+ const saved=buildsFor(a.id)[equippedBuild(a.id)];
+ a.tests=[{hits:0,shots:0},stock?{hits:0,shots:0}:a.tests[1]];
+ a.buildScores?.clear();
+ if(saved)(a.buildScores??=new Map()).set(saved,a.tests[0])
+}
+function resetRangeWeapon(){
+ const a=action();
+ swapping=reload=null;inspect=autodelay=shotKick=flash=shake=0;
+ cancelTrigger();resetKick();resetTargets();
+ a.ammo=weaponCap(a);a.age=3;a.pattern=a.burst=a.sequence=a.cool=a.nextPulse=0
 }
 function bankWave(){
  const id=siege.runId;
@@ -195,14 +313,17 @@ function upgradeWeapon(id){
  const f=Number.isInteger(id)&&forge.weapons[id];
  if(!f||f.rank>=5||forge.embers<rankCosts[f.rank])return false;
  forge.embers-=rankCosts[f.rank++];
- if(practice&&kit[id]?.tests)kit[id].tests[0]={hits:0,shots:0};
+ if(practice&&kit[id])resetBuildScores(kit[id]);
  syncFittings();saveForge();return true
 }
 function fitWeapon(id,key,value){
  const f=Number.isInteger(id)&&forge.weapons[id];
  if(!f||!fittingKeys.includes(key)||!Number.isInteger(value)||!sockets[key][value]||sockets[key][value][2]>f.rank)return false;
+ if(f[key]!==value){
+  forge.selected[id]=-1;
+  if(practice&&kit[id]?.tests)kit[id].tests[0]={hits:0,shots:0}
+ }
  f[key]=value;
- if(practice&&kit[id]?.tests)kit[id].tests[0]={hits:0,shots:0};
  if(key==='core'&&siege?.loan?.id===id&&state!=='forge')setLoan(null);
  syncFittings();saveForge();return true
 }
@@ -236,8 +357,8 @@ function calibrateFit(f,g){
 }
 // Compile once when the build changes. Keep the base stats shared by Royale
 // and the range's factory comparison immutable.
-function fittingsFor(id,loan){
- const f={...forge.weapons[id]},g=guns[id];
+function fittingsFor(id,loan,source=forge.weapons[id]){
+ const f={...source},g=guns[id];
  if(loan?.id===id)f.core=loan.core;
  const {mag,rail,grip,stock,muzzle,optic}=f,quick=rail===2?1.25:1;
  f.capacity=mag===1?extendedCapacity(g):g.cap;
@@ -253,10 +374,12 @@ function fittingsFor(id,loan){
  calibrateFit(f,g);
  return f
 }
-function syncFittings(fill=false){
+function syncFittings(fill=false,only=null){
  if(!siege&&!practice)return;
  const loan=practice?rangeLoan:siege.loan?.wave===wave?siege.loan:null;
  for(const a of kit){
+  if(only!==null&&a.id!==only)continue;
+  buildLabel(a);
   const before=a.fit;
   a.fit=practice&&rangeStock?null:fittingsFor(a.id,loan);
   const cap=weaponCap(a);

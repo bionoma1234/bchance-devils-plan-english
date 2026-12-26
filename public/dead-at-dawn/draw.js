@@ -463,9 +463,16 @@ function drawHud(){
  if(W<600)pad=25;
  if(royale)fieldHud(sc,m,bottom,pad);else if(practice){
  label('FIRING RANGE',m,pad,18*sc,cream,'left','serif');
- const compact=W<450||touchMode;
- const test=rangeStock?'STOCK':'FORGE';
- label(test+(compact?'':'   /   B  COMPARE   ·   G  EDIT'),m,pad+21*sc,max(10,12*sc),rangeStock?cream:'#87fcdb','left');
+ const compact=W<450||touchMode,test=rangeStock?'STOCK':'FORGE';
+ const named=a.buildCount>0,size=max(10,12*sc),room=max(64,W-2*m-16*size);
+ const hint=!compact?'   /   B  COMPARE   ·   G  EDIT':!named?'':touchMode?'   /   PAUSE TO SWITCH':'   /   [ ] SWITCH';
+ label(test+hint,m,pad+21*sc,size,rangeStock?cream:'#87fcdb','left','sans','bold',room);
+ // On short screens leave the center clear until the range banner fades.
+ const buildY=pad+39*sc;
+ if(named&&(!bannerTime||H*.17>buildY+27*sc)){
+  const name=rangeStock?'Factory':a.buildName||'Custom';
+  label(compact?name:'[ ] SWITCH   ·   '+name,m,buildY,size,'#ffe3c4','left','sans','bold',min(room,31*size))
+ }
  label(kills+(kills===1?'  KILL':'  KILLS'),W-m,pad,16*sc,goldUI,'right');
  // Keep results for both configurations as the player switches back and forth.
  if(a.tests[0].shots||a.tests[1].shots){
