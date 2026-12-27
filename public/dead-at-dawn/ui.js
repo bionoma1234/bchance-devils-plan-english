@@ -38,7 +38,8 @@ function toggleMap(){
  if(!royale||state!=='play')return;
  BR.map=!BR.map;if(BR.map){disarm();edgeTurn=0;lastX=lastY=NaN}
 }
-function leave(s){if(state==='play'&&s!=='finish')mixFX.flush();clearTimeout(toastId);$('#notice').textContent='';state=s;clearInput();if(document.pointerLockElement)document.exitPointerLock();locked=false;touch.hidden=true;title.hidden=true;document.body.style.cursor=''}
+window.addEventListener('pagehide',flushRangeBook);
+function leave(s){if(practice)flushRangeBook();if(state==='play'&&s!=='finish')mixFX.flush();clearTimeout(toastId);$('#notice').textContent='';state=s;clearInput();if(document.pointerLockElement)document.exitPointerLock();locked=false;touch.hidden=true;title.hidden=true;document.body.style.cursor=''}
 function openPanel(s,html,back,kind=''){
  leave(s);panel.hidden=scrim.hidden=false;panel.scrollTop=0;panel.className=kind;panel.innerHTML=(back?'<button class="close" title="Back" aria-label="Back">'+icon('close')+'</button>':'')+html;
  if(back)panel.querySelector('.close').onclick=back
@@ -166,6 +167,147 @@ function buildPrompt(id,mode,index,back,accept){
   field.focus();if(rename)field.select()
  }
 }
+
+// Range commands are limited to practice and routed through the same pause
+// path on pointer, keyboard and touch. Edits stay local until Apply.
+let rangeSetupKey;
+function rangeSetup(paused=false){
+ if(!practice)return;
+ let {distance,motion,wall}=rangeLane;
+ const a=action(),name=rangeStock?'Factory':a.buildName||'Custom',hint=k=>touchMode?'':'<kbd>'+k+'</kbd>';
+ const button=(set,index,label)=>'<button data-'+set+'="'+index+'">'+label+'</button>';
+ const back=paused?pause:play;
+ openPanel('station','<div class="rangeBox"><header><div><small>Firing range &nbsp; / &nbsp; '+gun().name+'</small><h1>Range setup</h1></div>'+
+  '<button id="rangeCompare">'+stamp('compare')+'Results '+hint('J')+'</button></header>'+
+  '<div class="rangeModes">'+button('lane',0,stamp('target')+'Targets')+button('lane',1,stamp('rail1')+'Recoil wall '+hint('L'))+'</div>'+
+  '<div><div class="rangeCaption">Distance from line '+hint('− / +')+'</div><div class="rangeSteps">'+rangeDistances.map(d=>button('meters',d,d+' m')).join('')+'</div></div>'+
+  '<div id="moveSettings"><div class="rangeCaption">Target motion '+hint('M')+'</div><div class="rangeSteps">'+rangeSpeeds.map((v,i)=>button('motion',i,v)).join('')+'</div></div>'+
+  '<div class="rangeRead"><strong>'+buildText(name)+'</strong><p id="laneTip" aria-live="polite"></p></div>'+
+  '<footer><button id="rangeReset">Reset current test '+hint('Y')+'</button><button id="rangeApply" class="paint">Apply &amp; shoot</button></footer></div>',back,'rangeScreen');
+ const modes=panel.querySelectorAll('[data-lane]'),steps=panel.querySelectorAll('[data-meters]'),speeds=panel.querySelectorAll('[data-motion]');
+ function update(){
+  for(const [buttons,key,value] of [[modes,'lane',+wall],[steps,'meters',distance],[speeds,'motion',motion]]){
+   for(const b of buttons)b.setAttribute('aria-pressed',String(+b.dataset[key]===value))
+  }
+  $('#moveSettings').hidden=wall;
+  const changed=distance!==rangeLane.distance||motion!==rangeLane.motion||wall!==rangeLane.wall;
+  $('#rangeReset').disabled=changed;
+  $('#rangeReset').innerHTML=(wall?'Clear wall ':'Reset test ')+hint('Y');
+  $('#laneTip').textContent=wall?'Each square is 25 cm. Width and height measure the last 160 impacts. Wall shots stay out of target stats.':
+   'Three targets · 165 HP each. DPS counts health removed in the last second. TTK runs from first damage to kill.';
+  if(changed)$('#laneTip').textContent+=' Applying returns you to the line.'
+ }
+ for(const b of modes)b.onclick=()=>{wall=!!+b.dataset.lane;update()};
+ for(const b of steps)b.onclick=()=>{distance=+b.dataset.meters;update()};
+ for(const b of speeds)b.onclick=()=>{motion=+b.dataset.motion;update()};
+ $('#rangeApply').onclick=()=>{
+  if(distance!==rangeLane.distance||motion!==rangeLane.motion||wall!==rangeLane.wall)configureRange(distance,motion,wall);
+  play()
+ };
+ $('#rangeReset').onclick=()=>{clearDrill();play()};
+ $('#rangeCompare').onclick=()=>rangeCompare(()=>rangeSetup(paused));
+ rangeSetupKey=k=>{
+  if(k==='KeyJ')$('#rangeCompare').click();
+  if(k==='KeyY')$('#rangeReset').click();
+  if(k==='KeyT')$('#rangeApply').click();
+  if(k==='KeyL'){wall=!wall;update()}
+  if(k==='KeyM'){wall=false;motion=(motion+1)%3;update()}
+  if(k==='Minus'||k==='Equal'){distance=clamp(distance+(k==='Minus'?-5:5),5,25);update()}
+ };
+ update()
+}
+function rangeCompare(back=play){
+ const id=action().id,at=equippedBuild(id);
+ const open=()=>back();
+ open.rangeLabel=back===play?'Resume':'Range setup';
+ if(rangeStock)compareBuilds(id,open,-2,at);else compareBuilds(id,open)
+}
+// One scale for both plots, centered on each group's bounding box.
+// Build the two small vector plots only when the compared choices change.
+function groupPlots(a,b){
+ const extent=Math.max(8,a?.width||0,a?.height||0,b?.width||0,b?.height||0);
+ const step=[1,2,5,10,20,25,50,100].find(v=>8*v>=extent),size=step*100;
+ function plot(s){
+  if(!s?.points?.length)return '<span>—</span>';
+  let x0=6000,y0=4500,x1=0,y1=0;
+  const xy=s.points.map(n=>{
+   const m=abs(n)-1,x=floor(m/5000),y=m%5000;
+   x0=min(x0,x);y0=min(y0,y);x1=max(x1,x);y1=max(y1,y);
+   return [x,y,n>0]
+  });
+  let dots='',path='';
+  for(const [i,[x,y,main]] of xy.entries()){
+   const u=(50+100*(x-(x0+x1)/2)/size).toFixed(2),v=(50-100*(y-(y0+y1)/2)/size).toFixed(2);
+   if(main&&gunPelletPath)path+=(path?'L':'M')+u+' '+v;
+   dots+='<circle cx="'+u+'" cy="'+v+'" r="'+(main?2.65:1.45)+'" fill="'+(!i?'#7bf5dc':i===xy.length-1?'#fff5cf':'#ff9756')+'"/>'
+  }
+  return '<svg class="recoilPlot" viewBox="0 0 100 100" role="img" aria-label="'+s.count+' impacts">'+
+   '<path d="M50 0V100 M0 50H100" stroke="#ffe1a348" stroke-width=".7"/>'+
+   '<path d="'+path+'" fill="none" stroke="#eb9c69" stroke-width="1.1"/><g stroke="#15121e" stroke-width=".6">'+dots+'</g></svg>'
+ }
+ const gunPelletPath=[a,b].every(s=>!s||s.shots===s.count&&s.points?.every(n=>n>0));
+ return '<div class="matchRow plotRow">'+plot(a)+'<small>'+step+' cm<br>per square</small>'+plot(b)+'</div>'
+}
+function resultRows(id,l,r,score){
+ const latest=(i,wall)=>{
+  if(!wall&&score(i)?.shots)return score(i);
+  if(wall&&practice&&id===slot&&rangeLane.group&&
+    (rangeStock?i===-2:i===-1||i===equippedBuild(id)))return rangeLane.group;
+  return rangeRecord(id,i,wall)
+ };
+ const row=(key,x,y,dir,format=String)=>{
+  const lead=x==null||y==null?0:Math.sign((x-y)*dir);
+  const b=(v,on)=>'<b class="'+(on?'better':'')+'">'+(v==null?'—':format(v))+'</b>';
+  return '<div class="matchRow statLine">'+b(x,lead>0)+'<span>'+key+'</span>'+b(y,lead<0)+'</div>'
+ };
+ function sheet(wall){
+  const a=latest(l,wall),b=latest(r,wall);
+  if(!a&&!b)return practice&&rangeLane.wall===wall?'<p class="emptyTest">'+(wall?'Fire at the recoil wall to record a group.':'Shoot a target to record your first test.')+' Switch builds with [ ] or from Pause.</p>':'';
+  const same=a&&b&&!a.free&&!b.free&&a.distance===b.distance&&a.stance===b.stance&&a.stance!==3&&
+   (wall?a.shots===b.shots&&a.count===b.count:a.motion===b.motion&&a.loan===b.loan&&a.mod===b.mod);
+  const describe=s=>{
+   if(!s?.distance)return s?'Current':'Untested';
+   return s.distance+' m · '+(wall?'Grid':rangeSpeeds[s.motion])+' · '+['','Hip','ADS','Mixed'][s.stance||0]+
+    (s.free?' · Off line':'')+(wall?'':'<br>'+runes[s.mod][0]+(s.loan?' + '+sockets.core[s.loan][0]:''))
+  };
+  const band=a&&b?same?'Matched drill':'Check conditions':wall?'Recoil wall':'Targets';
+  let out='<div class="matchRow drillLine"><span>'+describe(a)+'</span><small>'+band+'</small><span>'+describe(b)+'</span></div>';
+  const stat=(label,f,dir=0,fmt)=>row(label,a&&f(a),b&&f(b),same?dir:0,fmt);
+  if(wall){
+   out+=groupPlots(a,b)+stat('Rounds',s=>s.shots)+stat('Impacts',s=>s.count);
+   for(const k of ['width','height'])out+=stat('Group '+k,s=>s.count>1?s[k]:null,-1,x=>x+' cm');
+   out+='<p class="statKey">Centered groups · Up to 160 impacts, including pellets. Mint marks the first impact and ivory the last.</p>'
+  }else{
+   out+=stat('Peak DPS',s=>s.peak,1)+stat('Avg TTK',s=>s.kills?+(s.totalTTK/s.kills).toFixed(2):null,-1,v=>v.toFixed(2)+' s');
+   out+=stat(practice?'Range hits':'Accuracy',s=>Math.round(100*s.hits/s.shots)+'% · '+s.hits+'/'+s.shots);
+   out+=stat('Kills',s=>s.kills)+stat('Damage',s=>s.damage);
+   out+='<p class="statKey">Latest test · 165 HP per target. Peak damage in one second, average time from first damage to kill and hits per round.</p>'
+  }
+  if(practice){
+   const test=(i,other,side)=>{
+    const d=other?.distance||rangeLane.distance,m=wall?rangeLane.motion:other?.motion??rangeLane.motion;
+    return '<button data-trial="'+i+'" data-board="'+(+wall)+'" data-depth="'+d+'" data-pace="'+m+'">Test '+side+' · '+d+' m'+(wall?'':' '+rangeSpeeds[m])+'</button>'
+   };
+   out+='<div class="matchRow trialButtons">'+test(l,b,'left')+'<span></span>'+test(r,a,'right')+'</div>'
+  }
+  return out
+ }
+ const target=sheet(false),wall=sheet(true);
+ if(!target&&!wall)return '';
+ const choice=(key,label)=>'<button data-report="'+key+'">'+label+'</button>';
+ return '<div class="resultTabs">'+(target?choice('targets','Target test'):'')+(wall?choice('wall','Wall group'):'')+choice('specs','Weapon stats')+'</div>'+
+  (target?'<div data-sheet="targets">'+target+'</div>':'')+(wall?'<div data-sheet="wall">'+wall+'</div>':'')
+}
+function runTrial(id,button){
+ if(!practice||state!=='builds')return;
+ const data=button.dataset,i=+data.trial;
+ if(i>=0&&!equipBuild(id,i))return;
+ if(rangeStock!==(i===-2))toggleRangeStock();
+ slot=id;
+ configureRange(+data.depth,+data.pace,!!+data.board);
+ play();message(rangeStock?'Factory':action().buildName||'Custom',.75)
+}
+
 // Only render the column that changed. These temporary canvases share the
 // normal gun and attachment buffers and disappear when the sheet closes.
 function compareBuilds(id,back,left=-1,right=null){
@@ -177,7 +319,7 @@ function compareBuilds(id,back,left=-1,right=null){
  }
  const choice=(side,n)=>'<select id="compare'+side+'" aria-label="'+side+' build">'+buildOptions(id,n,true)+'</select>';
  openPanel('builds','<div class="buildSheet"><header><div><small>'+g.name+' &nbsp; / &nbsp; '+list.length+' of '+BUILD_LIMIT+' saved</small><h1>Compare builds</h1></div>'+
-  '<button id="closeBuilds">Back to Forge</button></header>'+
+  '<button id="closeBuilds">'+(back.rangeLabel||'Back to Forge')+'</button></header>'+
   '<div class="matchRow comparePick">'+choice('Left',left)+'<button id="flipBuilds" aria-label="Swap sides">'+stamp('flipBuilds')+'</button>'+choice('Right',right)+'</div>'+
   '<div class="matchRow matchGuns"><canvas id="leftGun" width="960" height="365"></canvas><small>VS</small><canvas id="rightGun" width="960" height="365"></canvas></div>'+
   '<div id="matchStats"></div><div id="buildActions"></div></div>',back,'compareScreen');
@@ -191,7 +333,7 @@ function compareBuilds(id,back,left=-1,right=null){
   canvas.setAttribute('aria-label',g.name+' · '+(index===-2?'Factory':index===-1?'Current setup':list[index].name));
   return f
  }
- let a,b;
+ let a,b,page=practice&&rangeLane.wall?'wall':'targets';
  function refresh(side){
   if(side!=='right')a=sample(left,$('#leftGun'));
   if(side!=='left')b=sample(right,$('#rightGun'));
@@ -221,10 +363,22 @@ function compareBuilds(id,back,left=-1,right=null){
    if(!practice||!kit[id]?.tests)return;
    return index===-2?kit[id].tests[1]:index===-1?kit[id].tests[0]:kit[id].buildScores?.get(list[index])
   };
-  const tally=t=>t?.shots?Math.round(100*t.hits/t.shots)+'% · '+t.hits+'/'+t.shots:'—';
-  if(score(left)?.shots||score(right)?.shots)rows+='<div class="matchRow statLine"><b>'+tally(score(left))+'</b><span>Range hits</span><b>'+tally(score(right))+'</b></div>';
-  $('#matchStats').innerHTML=rows+'<div class="matchDiff">'+different.map(k=>'<div class="matchRow"><span>'+sockets[k][a[k]][0]+'</span><small>'+mountLabels[k]+'</small><span>'+sockets[k][b[k]][0]+'</span></div>').join('')+'</div>'+
-   '<p class="statKey">'+(!forgeSaved?'Storage unavailable. Changes last for this session.':'<b>Teal</b> marks the better stat. Changes are relative to factory. Loans excluded.')+'</p>';
+  const reports=resultRows(id,left,right,score);
+  const notes=!forgeSaved||!rangeSaved?'Storage unavailable. Changes last for this session.':'<b>Teal</b> marks the better stat. Changes are relative to factory. Loans excluded.';
+  $('#matchStats').innerHTML=reports+'<div data-sheet="specs">'+rows+'<div class="matchDiff">'+different.map(k=>'<div class="matchRow"><span>'+sockets[k][a[k]][0]+'</span><small>'+mountLabels[k]+'</small><span>'+sockets[k][b[k]][0]+'</span></div>').join('')+'</div>'+
+   '<p class="statKey">'+notes+'</p></div>'+(reports&&!rangeSaved?'<p class="statKey">Storage unavailable. Measurements last for this visit.</p>':'');
+  if(reports){
+   const tabs=panel.querySelectorAll('[data-report]'),sheets=panel.querySelectorAll('[data-sheet]');
+   function show(key){
+    page=key;
+    panel.classList.toggle('plotView',key==='wall'&&reports.includes('recoilPlot'));
+    for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.report===key));
+    for(const section of sheets)section.hidden=section.dataset.sheet!==key
+   }
+   for(const tab of tabs)tab.onclick=()=>show(tab.dataset.report);
+   for(const button of panel.querySelectorAll('[data-trial]'))button.onclick=()=>runTrial(id,button);
+   if(tabs.length)show(Array.from(tabs).some(tab=>tab.dataset.report===page)?page:tabs[0].dataset.report)
+  }
   const equipped=right===at;
   $('#buildActions').innerHTML=(right<0?'<p>'+(list.length?'Choose a saved build on the right to equip or edit it.':'Save your first build in the Forge.')+'</p>':
    '<div><strong class="editTarget">'+buildText(selectedName)+'</strong><button id="renameBuild">Rename</button><button id="updateBuild" '+(sameParts(forge.weapons[id],list[right].parts)?'disabled':'')+' title="Replace with current setup">Replace</button><button id="deleteBuild">Delete</button></div>'+
@@ -290,7 +444,7 @@ let rangeReturn=null;
 // mode share a profile, so editing stock never overwrites the equipped gun.
 function rangeForge(id=slot){
  if(!practice)return;
- forgeSheet(guns.map(g=>g.id),rangeLoan?.wave||0,rangeLoan,v=>{rangeLoan=v;syncFittings()},(_,chosen)=>{
+ forgeSheet(guns.map(g=>g.id),rangeLoan?.wave||0,rangeLoan,setRangeLoan,(_,chosen)=>{
   if(rangeStock)toggleRangeStock();
   slot=chosen;resetRangeWeapon();
   play();message(gun().name+'   ·   Forge build')
@@ -471,15 +625,16 @@ function showBuild(back){
  $('#backBuild').onclick=back
 }
 function pause(){
- if(!['play','settings','kit','build','forge'].includes(state))return;
- let hint=royale?'Stay inside the white circle. Loot supplies by walking over them. Sirens lure infected and explode after three seconds.':practice?(touchMode?'Test all ten weapons with unlimited reserves.':'1–0 select weapon · B compares builds · G opens the Forge'):siege.tip;
+ if(!['play','settings','kit','build','forge','station'].includes(state))return;
+ let hint=royale?'Stay inside the white circle. Loot supplies by walking over them. Sirens lure infected and explode after three seconds.':practice?(touchMode?'Test all ten weapons with unlimited reserves.':'T  Range setup   ·   J  Results   ·   G  Forge'):siege.tip;
  let retry=siege?.saved?readSiegeSave():null;
- openPanel('paused','<div class="kicker">'+(royale?'Zombie Royale  /  '+BR.alive+' alive':practice?'Firing range':'Wave '+wave+' of '+SIEGE_MAX)+'</div><h1>Paused</h1><p style="text-align:center">'+hint+'</p>'+(practice?quickBuilds(true):'')+'<div class="links"><button class="paint" id="resume">'+icon('play')+'Resume</button>'+(practice?forgeButton()+'<button id="compare">'+(rangeStock?'Use Forge build':'Compare with factory')+'</button><button id="select">Choose weapon</button>':siege?forgeButton()+'<button id="pack">Your build</button>':'')+'<button id="options">Settings &amp; controls</button><button id="again">Restart '+(practice?'range':retry?'wave':'run')+'</button><button id="exit">'+(practice&&rangeReturn?'Return to Forge':'Main menu')+'</button></div>'+
+ openPanel('paused','<div class="kicker">'+(royale?'Zombie Royale  /  '+BR.alive+' alive':practice?'Firing range':'Wave '+wave+' of '+SIEGE_MAX)+'</div><h1>Paused</h1><p style="text-align:center">'+hint+'</p>'+(practice?quickBuilds(true):'')+'<div class="links"><button class="paint" id="resume">'+icon('play')+'Resume</button>'+(practice?'<button id="rangeSetup">Range setup &amp; results</button>'+forgeButton()+'<button id="compare">'+(rangeStock?'Use Forge build':'Compare with factory')+'</button><button id="select">Choose weapon</button>':siege?forgeButton()+'<button id="pack">Your build</button>':'')+'<button id="options">Settings &amp; controls</button><button id="again">Restart '+(practice?'range':retry?'wave':'run')+'</button><button id="exit">'+(practice&&rangeReturn?'Return to Forge':'Main menu')+'</button></div>'+
   (siege?'<small class="saveNote">'+(retry?'Saved at the start of wave '+wave:wave===1?'First save after wave 1':'Local saves unavailable')+'</small>':''),play);
  $('#resume').onclick=play;$('#options').onclick=()=>settings(true);$('#exit').onclick=practice&&rangeReturn?rangeReturn:home;
  $('#again').onclick=()=>royale?start(false,true,BR.drop):retry?start(false,false,0,retry):launch(practice);
  if(practice){
   wireQuickBuilds(true);
+  $('#rangeSetup').onclick=()=>rangeSetup(true);
   $('#select').onclick=()=>armory(true);$('#workshop').onclick=()=>rangeForge();
   $('#compare').onclick=()=>{toggleRangeStock();play()};
   $('#again').onclick=()=>{
@@ -550,7 +705,7 @@ function settings(paused=false){
  for(let [k,name,minv,maxv] of [['vol','Sound volume',0,100],['sens','Hip sensitivity',25,220],['ads','ADS sensitivity',10,220],['fov','Field of view',60,100]])html+='<label class="row slider" for="'+k+'"><span>'+name+' <output for="'+k+'" id="'+k+'Val">'+opts[k]+'</output></span><input aria-label="'+name+'" type="range" min="'+minv+'" max="'+maxv+'" value="'+opts[k]+'" id="'+k+'"></label>';
  html+='<label class="row">Render quality<select id="quality">'+['Auto','High','Balanced','Performance'].map(t=>'<option '+(t===opts.quality?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
  for(let [k,name]of [['shake','Camera shake'],['autos','Auto reload'],['fps','Show FPS'],['film','Filmic lighting'],['bloom','Bloom'],['water','Harbor water & reflections']])html+='<label class="row">'+name+'<input type="checkbox" id="'+k+'" '+(opts[k]?'checked':'')+'></label>';
- html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash'],['Sprint','Full stick'],['Siege jump','Jump']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Range Forge','G'],['Compare','B'],['Cycle builds','[ / ]'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
+ html+='<div class="controls">'+(touchMode?[['Move','Stick'],['Look','Drag'],['Fire','Target'],['Toggle aim','Tap Aim'],['Select guns','Pause'],['Dash','Dash'],['Sprint','Full stick'],['Siege jump','Jump']]:[['Move','WASD'],['Look','Mouse / arrows'],['Fire','LMB / Z'],['Hold aim','RMB / X'],['Toggle aim','C'],['Reload','R'],['Inspect','V'],['Swap','Q / 1–2'],['Dash','F'],['Sprint','Shift'],['Jump','Space'],['Map','M'],['Siren bomb','G'],['Medkit','H'],['Range guns','1–0'],['Range Forge','G'],['Factory','B'],['Cycle builds','[ / ]'],['Range setup','T'],['Results','J'],['Distance','− / +'],['Motion','M'],['Recoil wall','L'],['Reset test','Y'],['Pause','Esc / P']]).map(a=>'<span>'+a[0]+'<kbd>'+a[1]+'</kbd></span>').join('')+'</div></div><button id="done" class="paint">Done</button>';
  openPanel('settings',html,close,'settings');$('#done').onclick=close;
  panel.querySelectorAll('input,select').forEach(b=>b.oninput=()=>{let k=b.id;opts[k]=b.type==='checkbox'?b.checked:k==='quality'?b.value:Number(b.value);
  if(b.type==='range')$('#'+k+'Val').textContent=b.value;if(k==='vol'){opts.mute=false;unlock();volume()}if(k==='fov')calibrateSights();save()})
@@ -579,7 +734,7 @@ function armory(inRange=false){
  function setRune(){
   if(kit[k].mod===localMod)return;
   kit[k].mod=localMod;
-  resetBuildScores(kit[k],true)
+  resetBuildScores(kit[k],true);if(k===slot)resetTargets()
  }
  $('#accept').onclick=()=>{if(inRange){setRune();play();swapping=null;requestSwap(k)}else home()};
  let img=$('#inspect'),startX,pending=null,rotation=0;
@@ -664,6 +819,9 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(state==
 document.addEventListener('keydown',e=>{
  let k=e.code;if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return;
  if(state==='naming'&&k!=='Escape')return;
+ if(state==='station'&&['KeyT','KeyJ','KeyY','KeyL','KeyM','Minus','Equal'].includes(k)){
+  e.preventDefault();if(!e.repeat)rangeSetupKey(k);return
+ }
  if((k==='BracketLeft'||k==='BracketRight')&&(state==='perk'||practice&&state==='play')){
   e.preventDefault();if(!e.repeat)advanceBuild(k==='BracketLeft'?-1:1);return
  }
@@ -681,8 +839,20 @@ document.addEventListener('keydown',e=>{
  if(k.startsWith('Digit'))requestSwap((+k.slice(5)+9)%10);
  if(k==='KeyV'&&!aim&&!reload&&!swapping){inspect=1.08;mixFX.handle('check')}
  if(k==='KeyF')dash();if(royale&&k==='KeyM')toggleMap();if(k==='KeyH')useKit();if(k==='KeyG'){if(practice)rangeForge();else if(royale)throwBomb()}
- if(practice&&k==='KeyB')toggleRangeStock();
- if(k==='Space'&&P.h<=.001)P.vy=6.13;
+ if(practice){
+  const {distance:d,motion:m,wall:w}=rangeLane;
+  if(k==='KeyB')toggleRangeStock();
+  if(k==='KeyT')rangeSetup();
+  if(k==='KeyJ')rangeCompare();
+  if(k==='KeyY')clearDrill();
+  if(k==='KeyL')configureRange(d,m,!w);
+  if(k==='KeyM')configureRange(d,(m+1)%3,false);
+  if(k==='Minus'||k==='Equal'){
+   const next=clamp(d+(k==='Minus'?-5:5),5,25);
+   if(next!==d)configureRange(next,m,w)
+  }
+ }
+ if(k==='Space'&&P.h<=.001&&!(practice&&rangeLane.wall))P.vy=6.13;
  if(k==='KeyC')latchSight();
  if(k==='KeyZ'||k==='KeyX'){
   if(royale&&BR.map){BR.map=false;keys[k]=false;return}

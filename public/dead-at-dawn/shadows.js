@@ -45,9 +45,9 @@ function bindShadows(){
  gl.uniform1f(b.inverseSpan,b.scale);
  gl.activeTexture(gl.TEXTURE0)
 }
-function bakeShadows(walls,royale){
+function bakeShadows(walls,royale,range=false){
  if(!staticLight || !walls.length)return;
- const mode=royale?1:0;
+ const mode=royale?1:range?2:0;
  if(staticLight.mode===mode)return;
  const span=royale?96:48, size=royale?1024:512;
  const pixels=new Uint8Array(size*size*4);

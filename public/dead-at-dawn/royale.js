@@ -9,13 +9,18 @@ const squareD=(p,q)=>(p.x-q.x)**2+(p.z-q.z)**2;
 function shuffled(a){let b=a.slice();for(let i=b.length-1;i>0;i--){let j=floor(random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b}
 function preparePort(){
  if(town)return;
- abbeyScene={mesh:mapMesh,walls:walls.slice(),lamps:lamps.slice()};
+ abbeyScene??={mesh:mapMesh,walls:walls.slice(),lamps:lamps.slice()};
  town=buildDistrict();initInfected();initWater();prepareSupplies()
 }
-function equipWorld(br){
+function equipWorld(br,pr=false){
  if(br)preparePort();
- if(town){let a=br?town:abbeyScene;mapMesh=a.mesh;walls.splice(0,walls.length,...a.walls);lamps.splice(0,lamps.length,...a.lamps)}
- if(shadowsOnMap!==mapMesh){bakeShadows(walls,br);shadowsOnMap=mapMesh}
+ abbeyScene??={mesh:mapMesh,walls:walls.slice(),lamps:lamps.slice()};
+ const world=br?town:abbeyScene;
+ mapMesh=world.mesh;
+ walls.splice(0,walls.length,...(pr?world.walls.filter(b=>!b.rangeCover):world.walls));
+ lamps.splice(0,lamps.length,...world.lamps);
+ const scene=pr?'range':mapMesh;
+ if(shadowsOnMap!==scene){bakeShadows(walls,br,pr);shadowsOnMap=scene}
 }
 function startRoyale(drop=0){
  queue=[];let entry=town.spawns[drop]||town.spawns[0];

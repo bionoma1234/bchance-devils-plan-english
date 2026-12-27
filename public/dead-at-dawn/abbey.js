@@ -1,11 +1,11 @@
 // A single baked courtyard, with separate meshes for anything that can move or break.
 const stone=0x6e536b,slate=0x47374e,roof=0x261a32,trim=0xa27a82,lava=0xff792b;
-let mapMesh,crateMesh,kegMesh,holeMesh,chunkMesh,brassMesh,shellMesh,boltMesh,shadowMesh,fireMesh,lootMesh,heartMesh,ringMesh,bellMesh;
+let mapMesh,rangeCourt,crateMesh,kegMesh,holeMesh,chunkMesh,brassMesh,shellMesh,boltMesh,shadowMesh,fireMesh,lootMesh,heartMesh,ringMesh,bellMesh;
 const walls=[],lamps=[],enemies=[],ruins=[],lights=[],crates=[],mobs=[],power=[],scars=[];
 function solid(x,z,w,d,h,type='stone'){let b={x,z,w:w*.5,d:d*.5,h,type};walls.push(b);return b}
 function mapBuild(){
  let seed=91;function roll(){seed=seed*16807%2147483647;return seed/2147483647}
- const R=(a,b)=>a+roll()*(b-a),m=mapMesh=new Mesh();
+ const R=(a,b)=>a+roll()*(b-a),m=mapMesh=new Mesh(),cover=new Mesh();
  const rcol=(v,s=.9,b=1.1)=>shade(v,R(s,b));
  function fire(x,y,z,s=1){
  lamps.push([x,y,z,s]);m.cyl(x,y-.35*s,z,.11*s,.64*s,coal,7).cyl(x,y-.14*s,z,.14*s,.28*s,brass,8,.28*s).cyl(x,y,z,.29*s,.068*s,dark,8);
@@ -89,9 +89,10 @@ function mapBuild(){
  }
  for(let z of [-9.35,1.55,11.95]){let x=d*6.87;pillar(x,z,5.16,1.83);fire(x-d*.24,2.05,z+.98,1.13);flag(x,4.99,z+.85,1.16);
  m.cyl(x,5.71,z,.87,1.01,slate,4,.256);m.cyl(x,6.78,z,.334,1.49,dark,5,.014)}
- for(let z of [-6,7.8]){let x=d*(z>0?9.77:4.16);solid(x,z,3,1.14,1.22);
- m.box(x,.57,z,2.9,1.14,1.05,slate).box(x,1.144,z,3.06,.18,1.22,trim);
- for(let j=-1;j<=1;j++)m.box(x+j*.95,.62,z,.897,.78,1.11,stone)}
+ for(let z of [-6,7.8]){let x=d*(z>0?9.77:4.16),part=z<0?cover:m;
+ const block=solid(x,z,3,1.14,1.22);if(z<0)block.rangeCover=true;
+ part.box(x,.57,z,2.9,1.14,1.05,slate).box(x,1.144,z,3.06,.18,1.22,trim);
+ for(let j=-1;j<=1;j++)part.box(x+j*.95,.62,z,.897,.78,1.11,stone)}
  for(let j of [-1,1]){
  tower(11*d,22*j,4.35,11.2);tower(15*d,23*j,2.9,8.5);
  pillar(3.43*d,j*18.15,10.6,1.96,false);flag(3.43*d,8.52,j*17.08,1.71);
@@ -111,6 +112,9 @@ function mapBuild(){
  bellMesh=new Mesh().cyl(0,0,0,.15,1.31,dark,8).cyl(0,-1.12,0,1.06,1.32,brass,16,.71,2).cyl(0,-1.78,0,1.38,.47,gold,16,1.02,2).cyl(0,-2.016,0,1.404,.165,brass,16).cyl(0,-2.12,0,1.38,.083,light,16,1.41,1).round(0,-2.24,0,.32,.32,.32,gold,2);
  for(let y of [-.54,-.74,-1.53])bellMesh.cyl(0,y,0,.713+(-y-.4)*.285,.085,gold,16);
  star(bellMesh,0,-1.09,1.053,.361);bellMesh.bake();
+ // The range shares the Abbey buffer, omitting only the final two parapets.
+ // Siege still draws the entire courtyard in one pass.
+ rangeCourt=new Mesh();rangeCourt.len=m.data.length/10;m.data.push(...cover.data);
  // Warm pools and cool ambient occlusion are baked once into the static vertices.
  for(let j=0;j<m.data.length;j+=10){
  let a=m.data;if(a[j+9]||a[j+1]>7)continue;
@@ -118,7 +122,7 @@ function mapBuild(){
  for(let l of lamps){let q=(l[0]-x)**2+(l[1]+.32-y)**2+(l[2]-z)**2;if(q<21)b+=.82*l[3]/(1+q*.55)}
  a[j+6]+=b;a[j+7]+=b*.34;a[j+8]+=b*.05;
  }
- m.bake();
+ m.bake();rangeCourt.buf=m.buf;
  crateMesh=new Mesh().box(0,.63,0,1.26,1.26,1.26,0x723d3a);
  for(let d of [-1,1]){
  let c=0xbd7755;
@@ -520,3 +524,185 @@ function setupProps(){
  let s=t?.535:.675;crates.push({x,z,w:s,d:s,h:1.32,hp:t?39:55,type:t?'keg':'box'})
  }}
 
+
+// Range furniture. The wall and the two sets of rails each use one static
+// buffer made on first use. Local +Z faces the firing line.
+const drawRangeProps=(()=>{
+ const mount=M(),cream=0xffecbd,teal=0x59f5da,oxblood=0x98162e,ink=0x211b31;
+ let wall,rails=[],holes,vertices,lastMark,lastX,lastY,lastShot,lastCount,lastDistance;
+ function panel(m,x,y,w,h,color,z=0){
+  const l=x-w*.5,r=x+w*.5,b=y-h*.5,t=y+h*.5;
+  m.quad([l,b,z],[r,b,z],[r,t,z],[l,t,z],color,1)
+ }
+ function makeWall(){
+  const m=new Mesh(),center=1.58,metal=0x46394e;
+  // A brass-bound survey board, flush with the collision plane.
+  // The backing and ink are drawn in print order on the front plane.
+  panel(m,0,2.25,6,4.5,metal);
+  panel(m,0,2.25,5.94,4.44,ink);
+  panel(m,0,2.25,5.65,4.20,0xe5c69c);
+  for(let s of [-1,1]){
+   const x=2.878*s;
+   m.bevel(x,2.25,-.025,.19,4.46,.09,brass,.055,2);
+   panel(m,x,2.25,.113,4.23,ink,.021);
+   for(let y of [.27,.57,3.93,4.23])star(m,x,y,.024,.047,cream);
+   panel(m,x,2.25,.024,3.09,0xdb9551,.023);
+   m.bevel(2.4*s,.08,-.05,.87,.16,.77,metal,.045,2);
+   m.bevel(2.4*s,.087,.33,.54,.055,.022,brass,.016,2);
+   for(let y of [.082,4.418]){
+    panel(m,1.53*s,y,2.42,.024,gold);
+    star(m,.185*s,y,.001,.043,gold)
+   }
+  }
+  // Quarter-metre squares, heavier half-metre lines, and 5 cm subdivisions
+  // on each axis. The zero line passes through the standing eye position.
+  for(let i=-11;i<=11;i++){
+   const pos=i*.25,width=i%2?.013:.024,c=i%2?0xc5a586:0xb28970;
+   panel(m,pos,2.25,width,4.2,c);
+   if(i>=-5)panel(m,0,center+pos,5.65,width,c)
+  }
+  panel(m,0,center,5.65,.032,metal);
+  panel(m,0,2.25,.032,4.2,metal);
+  for(let i=-55;i<=55;i++){
+   if(abs(i)<8)continue;
+   const major=i%5===0,l=major?.162:.061,c=major?ink:0x805945;
+   panel(m,i*.05,center,major?.021:.008,l,c);
+   if(i>=-27)panel(m,0,center+i*.05,l,major?.021:.008,c)
+  }
+  for(let s of [-1,1]){
+   for(let j=-1;j<=2;j++){
+    const y=center+j,x=2.625*s;
+    panel(m,x,y,.248,.269,ink);
+    const c=j===0?gold:cream;
+    if(!j){star(m,x,y,0,.087,c);continue}
+    panel(m,x,y-.05,.026,.077,c);
+    if(j===2){
+     for(let d of [-1,0,1])panel(m,x+.039,y+.075*d,.103,.025,c);
+     panel(m,x+.078,y+.05,.026,.077,c)
+    }else panel(m,x,y+.038,.026,.103,c);
+    if(j<0)panel(m,x-.06,y,.057,.025,c)
+   }
+   for(let j=1;j<=2;j++){
+    const x=s*j;
+    panel(m,x,4.22,.11,.26,ink);
+    panel(m,x,.255,.11,.21,ink)
+   }
+  }
+  // Engraved sight rings surround a matte, high-contrast bull.
+  function band(r,inner,color){
+   const pts=circle(64),at=(i,t)=>[pts[i%64][0]*t,center+pts[i%64][1]*t,0];
+   for(let i=0;i<64;i++){
+    if(inner)m.quad(at(i,r),at(i+1,r),at(i+1,inner),at(i,inner),color,1);
+    else m.tri([0,center,0],at(i,r),at(i+1,r),color,1)
+   }
+  }
+  band(1.01,.99,0xa17152);
+  band(.762,.738,0x956146);
+  band(.519,.481,ink);
+  band(.39,0,ink);
+  band(.278,.258,cream);
+  band(.183,0,0xec452e);
+  band(.077,0,cream);
+  for(let s of [-1,1]){
+   panel(m,s*.39,center,.16,.043,oxblood);
+   panel(m,0,center+s*.39,.043,.16,oxblood)
+  }
+  return m.bake()
+ }
+ function makeRails(moving){
+  const m=new Mesh(),half=moving?1.76:.86;
+  for(let x of [-3.8,0,3.8]){
+   m.bevel(x,.061,0,half*2,.116,.76,ink,.043,2);
+   m.box(x,.117,.263,half*2,.04,.074,brass,2);
+   m.box(x,.117,-.263,half*2,.04,.074,brass,2);
+   panel(m,x,.071,half*2-.22,.024,0xb4733d,.381);
+   for(let s of [-1,1]){
+    const a=x+s*(half-.086);
+    m.bevel(a,.154,0,.169,.31,.84,steel,.039,2);
+    m.box(a,.268,.018,.155,.046,.849,brass,2);
+    panel(m,a,.156,.076,.123,moving?teal:gold,.421);
+    if(moving){
+     for(let j=0;j<2;j++){
+      const p=a-s*(.18+.16*j);
+      m.tri([p,.031,.384],[p+.108*s,.072,.384],[p,.116,.384],teal,1)
+     }
+    }
+   }
+   star(m,x,.075,.385,.066,cream)
+  }
+  return m.bake()
+ }
+ // A single depth-writing decal batch. Only an impact changes the pattern.
+ // Each mark takes at most two octagons and a short connector.
+ let write=0;
+ function vertex(x,y,c){
+  const b=vertices;
+  b[write++]=clamp(x,-3,3);b[write++]=clamp(y,0,4.5);b[write++]=0;
+  b[write++]=0;b[write++]=0;b[write++]=1;
+  b[write++]=c[0];b[write++]=c[1];b[write++]=c[2];b[write++]=1
+ }
+ function spot(x,y,r,c){
+  const pts=circle(8);
+  for(let i=1;i<7;i++){
+   vertex(x+r,y,c);vertex(x+r*pts[i][0],y+r*pts[i][1],c);
+   vertex(x+r*pts[i+1][0],y+r*pts[i+1][1],c)
+  }
+ }
+ function stamp(lane,marks){
+  if(!holes){
+   holes=new Mesh();holes.buf=gl.createBuffer();
+   vertices=new Float32Array(160*42*10)
+  }
+  write=0;
+  const end=marks.length-1,latest=marks[end].shot,first=marks[0].shot;
+  const edge=col(0x100f1a),link=col(0xb52732),start=col(teal),hot=col(0xff923d),now=col(0xfffbc9);
+  const radius=.024+.0024*lane.distance;
+  let prev=null;
+  for(let i=0;i<=end;i++){
+   const p=marks[i],x=p.x,y=p.y;
+   if(p.main){
+    if(prev&&p.shot===prev.shot+1){
+     const dx=x-prev.x,dy=y-prev.y,d=sqrt(dx*dx+dy*dy);
+     if(d>radius&&d<.98){
+      const k=.31*radius/d,u=-dy*k,v=dx*k;
+      vertex(prev.x+u,prev.y+v,link);vertex(prev.x-u,prev.y-v,link);vertex(x-u,y-v,link);
+      vertex(prev.x+u,prev.y+v,link);vertex(x-u,y-v,link);vertex(x+u,y+v,link)
+     }
+    }
+    prev=p
+   }
+  }
+  for(let i=0;i<=end;i++){
+   const p=marks[i],x=p.x,y=p.y;
+   const r=radius*(p.main?(p.shot===latest?1.19:1):.69);
+   const color=p.shot===latest?now:p.shot===first?start:hot;
+   spot(x,y,r,edge);spot(x,y,.62*r,color)
+  }
+  holes.len=write/10;
+  gl.bindBuffer(gl.ARRAY_BUFFER,holes.buf);
+  gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,write),gl.DYNAMIC_DRAW)
+ }
+ return function drawRangeProps(){
+  rangeCourt.draw();
+  const lane=rangeLane;
+  mount[14]=11.4-lane.distance;
+  if(!lane.wall){
+   const i=lane.motion?1:0;
+   if(!rails[i])rails[i]=makeRails(i);
+   rails[i].draw(mount);return
+  }
+  if(!wall)wall=makeWall();
+  const marks=lane.marks,n=marks.length,tail=marks[n-1];
+  if(!tail){lastCount=0;lastMark=null}
+  else if(n!==lastCount||tail!==lastMark||lastShot!==tail.shot||tail.x!==lastX||tail.y!==lastY||lastDistance!==lane.distance){
+   stamp(lane,marks);
+   lastCount=n;lastMark=tail;lastShot=tail.shot;lastX=tail.x;lastY=tail.y;lastDistance=lane.distance
+  }
+  // The firing line is locked and clear. Print in order so fine marks
+  // never fight for depth at 25 m, while still occluding scenery behind.
+  gl.depthFunc(gl.ALWAYS);
+  wall.draw(mount);
+  if(tail)holes.draw(mount);
+  gl.depthFunc(gl.LEQUAL)
+ }
+})();

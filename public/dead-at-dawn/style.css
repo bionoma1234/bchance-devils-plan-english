@@ -616,3 +616,72 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
  #panel.compareScreen{padding-block:2vh}
 }
 
+
+/* Firing range. All test controls stay on the setup and comparison sheets. */
+#panel.rangeScreen{background:linear-gradient(105deg,#0d0d16b8,#180f1273);padding:4vh 4vw;--teal:#94ebd5}
+.rangeScreen *{touch-action:pan-y}
+.rangeBox{
+ width:min(100%,650px,83vh);min-width:min(100%,440px);margin-block:auto;display:grid;gap:clamp(14px,2.9vh,29px);
+ font:600 clamp(14px,min(1.42vw,2.09vh),19px) var(--small);padding:clamp(21px,4.2vmin,43px);
+ background:radial-gradient(ellipse at 8% 0%,#552f27a6,transparent 57%),linear-gradient(145deg,#201821f9,#0c131dfc 80%);
+ border:1px solid #d9a45b6b;box-shadow:0 28px 88px #03061090;position:relative
+}
+.rangeBox header,.rangeBox footer,.rangeModes,.rangeSteps,.rangeCaption,.resultTabs{display:flex;align-items:center;justify-content:space-between;gap:.55em}
+.rangeBox header small,.drillLine small,.rangeCaption{color:var(--gold);font:800 .76em var(--small);letter-spacing:.11em;text-transform:uppercase}
+.rangeBox h1{font-size:clamp(26px,4.28vmin,45px);text-align:left;margin-top:.15em}
+.rangeBox button:not(.paint),.resultTabs button,.trialButtons button{font:700 .94em var(--small);letter-spacing:.01em;min-height:40px;text-shadow:none;gap:.5em;text-transform:none}
+.rangeBox kbd{border:1px solid #ecc28149;background:#090b1780;padding:.23em .45em;font:700 11px var(--small);color:#ecceb1;border-radius:3px;letter-spacing:.05em}
+.rangeBox button:disabled{opacity:.45;transform:none;cursor:default}
+.rangeCaption{margin-bottom:.63em}
+.rangeSteps button,.rangeModes button,.trialButtons button,#rangeCompare{flex:1;border:1px solid #b597724d;background:#0a0e18ad;border-radius:3px;color:#eddcc9}
+.rangeModes button{min-height:3.4em!important;padding:.25em}
+.rangeSteps button{min-height:2.85em!important}
+.rangeModes .icon{width:1.5em;height:1.5em}
+.rangeBox button:is([aria-pressed=true],:hover,:focus-visible):enabled,.trialButtons button:hover{
+ color:var(--teal);border-color:#91e7d5bd;background:linear-gradient(#90e7d513,#90e7d527)
+}
+#rangeCompare{color:var(--teal);padding-inline:1em;flex:none}
+.rangeRead{border-left:2px solid #e2a35695;padding-left:.93em}
+.rangeRead strong{display:block;color:var(--teal);margin-bottom:.25em;overflow-wrap:anywhere}
+.rangeRead p,.emptyTest{font:500 .92em/1.43 var(--small);color:#dec9b8}
+.rangeBox footer .paint{font-size:1.06em;padding:.92em 2em}
+.rangeBox footer{border-top:1px solid #e1ab6640;padding-top:1.05em}
+.resultTabs{gap:0;background:#0a0e18a8;border:1px solid #d3a56735}
+.resultTabs button{flex:1;padding:.64em .2em;min-height:34px;color:#d8c5b6}
+.resultTabs button[aria-pressed=true]{color:var(--teal);background:#8afee010;box-shadow:inset 0 -2px #92ebd4}
+.drillLine{color:#ecd9c2;padding:.86em 0;font:600 .91em/1.42 var(--small)}
+.drillLine small{line-height:1.4}
+.emptyTest{padding:1.4em .7em;text-align:center}
+.trialButtons{margin-top:.9em}
+.trialButtons button{font-size:.9em;min-height:36px;color:var(--teal);padding:.48em}
+@media(max-width:620px){
+ .rangeBox{padding:5vw;gap:2.6vh}
+ .rangeBox kbd{display:none}
+ .rangeModes,.rangeSteps{gap:.34em}
+ .rangeBox footer .paint{padding:.9em 1em}
+ .rangeBox header small{font-size:10px;letter-spacing:.05em}
+ .rangeBox .icon{height:1.2em;width:1.2em}
+ #rangeCompare{padding-inline:.65em}
+ .rangeBox h1{font-size:6.2vw}
+ .drillLine{font-size:.9em}
+ .trialButtons button,.resultTabs button{font-size:.9em}
+}
+@media(max-height:540px){
+ .rangeBox{gap:12px;padding:18px 24px}
+ .rangeModes button,.rangeSteps button{min-height:34px!important}
+ .rangeBox footer{padding-top:.6em}
+ .rangeBox h1{font-size:24px}
+ .rangeScreen .close{position:fixed;top:12px;right:12px}
+}
+
+
+.plotRow{padding:0 0 .78em;color:#bda899}
+.plotRow small{font-size:.76em;line-height:1.5;letter-spacing:.065em}
+.recoilPlot{
+ width:clamp(84px,17vh,190px);max-width:97%;aspect-ratio:1;place-self:center;
+ background-color:#0b111b;background-image:linear-gradient(#f0bc7f19 1px,transparent 1px),linear-gradient(90deg,#f0bc7f19 1px,transparent 1px);
+ background-size:10% 10%;outline:1px solid #f2c68530
+}
+.compareScreen.plotView .matchGuns{display:none}
+.compareScreen.plotView .drillLine{padding-block:.64em}
+

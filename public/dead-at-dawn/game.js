@@ -79,17 +79,19 @@ function spawn(type,x,z,target=false){
  let y=type===1?1.08:.1;
  enemies.push({x,z,y,base:y,s,hp,max:hp,kind:type,id,target,phase:id*1.62,sign:id%2?1:-1,flash:0,wait:rnd(1.2,2.8),wind:0,slow:0,burn:0,tick:0,dead:false,appear:0,hit:0,dx:0,dz:0,stuck:0,side:0})
 }
-const targets=[[-4.06,1.26,0],[0,2.6,0],[4.1,1.26,0],[-3.63,-8.2,1],[3.55,-9.4,2],[8.73,4.2,0]];
 const doors=[[0,-15.7],[-5.4,-14.4],[6.6,-15.64],[10,-6.1],[-10,-7.4],[10.8,1.7],[-10.4,2.8],[8.6,14.2],[-8.9,14.3],[0,15.7]];
 function start(pr,br=false,drop=0,checkpoint=null,loan=null){
  siege=pr||br?null:freshSiege();rangeStock=false;rangeLoan=pr?loan:null;
- royale=br;equipWorld(br);
+ royale=br;equipWorld(br,pr);
  practice=pr;time=clock=wave=score=kills=shotCount=critical=connections=streak=roundEnd=next=0;damageMult=speedMult=rateMult=loadMult=1;
  P={sprint:0,land:0,x:0,z:11.4,h:0,vy:0,pitch:0,yaw:0,rise:0,drift:0,sight:0,sightVelocity:0,turnX:0,turnY:0,recoil:null,hp:100,max:100,cd:0,dash:0,mx:0,mz:0,inv:0,vx:0,vz:0};
  kit=pr?guns.map(g=>wpn(g.id,opts.mods[g.id===opts.slots[1]?1:0])):opts.slots.map((id,j)=>wpn(id,opts.mods[j]));
  slot=pr?opts.slots[0]:0;resetKick();clearEffects();if(br){startRoyale(drop);play();return}
  if(pr){for(const a of kit)resetBuildScores(a,true);
-  syncFittings(true);setupProps();queue=[];targets.forEach(([x,z,j],k)=>{spawn(j,x,z,true);enemies[k].anchor=x;enemies[k].rail=k===3?1.37:k===4?.84:0});announce('Firing range',1.7)}
+  syncFittings(true);setupProps();crates.length=3;
+  // Keep the breakables out on the wings, beyond blast range of the lanes.
+  for(let i=0;i<3;i++){crates[i].x=[-8.1,-9.55,9][i];crates[i].z=9.85}
+  queue=[];configureRange(10,0,false);cinema=0}
  else{if(checkpoint)restoreSiege(checkpoint);else siege.loan=validLoan(loan,1,opts.slots);newWave(!!checkpoint)}
  play()
 }
@@ -227,33 +229,40 @@ function saveBuild(id,name,at=-1){
  if(at===-1){if(list.length>=BUILD_LIMIT)return false;at=list.length}
  else if(!list[at])return false;
  const a=practice&&kit[id];
+ if(rangeBook.has(list[at]))rangeDirty=true;
  if(a?.buildScores)a.buildScores.delete(list[at]);
  list[at]={name,parts:copyParts(w)};
  forge.selected[id]=at;
  if(a?.tests){
   a.tests[0]={...a.tests[0]};
-  (a.buildScores??=new Map()).set(list[at],a.tests[0])
+  (a.buildScores??=new Map()).set(list[at],a.tests[0]);
+  if(a.tests[0].shots)recordDrill(id,at,false,a.tests[0]);
+  if(a===action()&&!rangeStock&&rangeLane.group){
+   rangeLane.group={...rangeLane.group,points:rangeLane.group.points.slice()};recordDrill(id,at,true,rangeLane.group)
+  }
  }
  for(const gun of kit)if(gun.id===id)buildLabel(gun);
- saveForge();return true
+ saveForge();flushRangeBook();return true
 }
 function renameBuild(id,index,name){
  const list=buildsFor(id);
  name=cleanBuildName(name);
  if(!name||!Number.isInteger(index)||!list[index]||buildTaken(list,name,index))return false;
+ if(rangeBook.has(list[index]))rangeDirty=true;
  list[index].name=name;
  for(const gun of kit)if(gun.id===id)buildLabel(gun);
- saveForge();return true
+ saveForge();flushRangeBook();return true
 }
 function deleteBuild(id,index){
  const list=buildsFor(id);
  if(!Number.isInteger(index)||!list[index])return false;
  const at=equippedBuild(id);
  if(practice)kit[id]?.buildScores?.delete(list[index]);
+ if(rangeBook.has(list[index]))rangeDirty=true;
  list.splice(index,1);
  forge.selected[id]=at===index?-1:at>index?at-1:at;
  for(const gun of kit)if(gun.id===id)buildLabel(gun);
- saveForge();return true
+ saveForge();flushRangeBook();return true
 }
 function equipBuild(id,index){
  const entry=Number.isInteger(index)&&buildsFor(id)[index];
@@ -313,7 +322,9 @@ function upgradeWeapon(id){
  const f=Number.isInteger(id)&&forge.weapons[id];
  if(!f||f.rank>=5||forge.embers<rankCosts[f.rank])return false;
  forge.embers-=rankCosts[f.rank++];
- if(practice&&kit[id])resetBuildScores(kit[id]);
+ if(practice&&kit[id]){
+  resetBuildScores(kit[id]);if(!rangeStock&&id===slot)resetTargets()
+ }
  syncFittings();saveForge();return true
 }
 function fitWeapon(id,key,value){
@@ -321,7 +332,7 @@ function fitWeapon(id,key,value){
  if(!f||!fittingKeys.includes(key)||!Number.isInteger(value)||!sockets[key][value]||sockets[key][value][2]>f.rank)return false;
  if(f[key]!==value){
   forge.selected[id]=-1;
-  if(practice&&kit[id]?.tests)kit[id].tests[0]={hits:0,shots:0}
+  if(practice&&kit[id]?.tests){kit[id].tests[0]={hits:0,shots:0};if(!rangeStock&&id===slot)resetTargets()}
  }
  f[key]=value;
  if(key==='core'&&siege?.loan?.id===id&&state!=='forge')setLoan(null);
@@ -407,12 +418,214 @@ function suspendSiege(){
    hitType,lastKO,streak,hitDmg,shotKick,flash,banner,bannerTime,shake,wound,hurtDir,zoom,inspect,swayX,swayY,
    moveSpeed,stride,autodelay,damageMult,speedMult,rateMult,loadMult,globalId]=saved;
   lists.forEach((list,i)=>list.splice(0,list.length,...contents[i]));
-  syncFittings()
+  equipWorld(false);syncFittings()
  }
 }
+// Only the numeric results belong to a build. A spread copy in saveBuild
+// inherits its record without sharing a running target timer or DPS window.
+const rangeWindows=new WeakMap();
+function rangeWindow(sample){
+ let w=rangeWindows.get(sample);
+ if(!w){
+  sample.damage??=0;sample.peak??=0;sample.kills??=0;
+  sample.totalTTK??=0;sample.lastTTK??=null;
+  // Pellets, splash and chains share one timestamp. Even with all three
+  // targets burning, the fastest weapon needs well under 128 slots/sec.
+  w={at:new Float64Array(128),loss:new Float64Array(128),head:0,size:0,sum:0,
+     ids:Array(16).fill(null),starts:new Float64Array(16),focus:-1};
+  rangeWindows.set(sample,w)
+ }
+ return w
+}
+function interruptRange(sample){
+ const w=rangeWindows.get(sample);
+ if(!w)return;
+ w.head=w.size=w.sum=0;w.ids.fill(null);w.focus=-1
+}
+function rangeShot(sample,hit,now){
+ rangeWindow(sample);
+ sample.shots++;
+ if(hit)sample.hits++
+}
+function rangeDPS(sample,now){
+ const w=rangeWindows.get(sample);
+ if(!w)return 0;
+ // Half-open window (now - 1s, now], allowing for accumulated tick error.
+ while(w.size&&now-w.at[w.head]>=1-1e-9){
+  w.sum-=w.loss[w.head];w.head=(w.head+1)%w.at.length;w.size--
+ }
+ return w.sum
+}
+function rangeDamage(sample,e,actual,now){
+ const loss=Math.min(actual,e.hp);
+ if(!(loss>0)||e.dead)return;
+ const w=rangeWindow(sample),cap=w.at.length;
+ rangeDPS(sample,now);
+ const tail=(w.head+w.size)%cap,last=(tail+cap-1)%cap;
+ if(w.size&&(w.at[last]===now||w.size===cap))w.loss[last]+=loss;
+ else{w.at[tail]=now;w.loss[tail]=loss;w.size++}
+ w.sum+=loss;sample.damage+=loss;sample.peak=Math.max(sample.peak,w.sum);
+
+ // IDs only. One timestamp per wounded target, discarded on death/reset.
+ let index=w.ids.indexOf(e.id);
+ const start=index<0||e.hp===e.max?now:w.starts[index];
+ if(loss===e.hp){
+  sample.lastTTK=Math.max(0,now-start);
+  sample.totalTTK+=sample.lastTTK;sample.kills++;
+  if(index>=0)w.ids[index]=null;
+  w.focus=-1
+ }else{
+  if(index<0)index=w.ids.indexOf(null);
+  if(index<0)return;
+  w.ids[index]=e.id;w.starts[index]=start;w.focus=index
+ }
+}
+function rangeTTK(sample,now){
+ const w=rangeWindows.get(sample);
+ if(w&&w.focus>=0)return Math.max(0,now-w.starts[w.focus]);
+ return sample.lastTTK??null
+}
+
+// Each named build keeps its latest target drill and wall group. Runtime
+// windows never enter the save. Keep only compact wall coordinates in mm.
+const rangeDistances=[5,10,15,20,25],rangeSpeeds=['Still','Strafe','Fast'];
+const rangeLane={distance:10,motion:0,wall:false,marks:[],start:0,active:null,group:null};
+const rangeBook=new WeakMap(),RANGE_KEY='deadAtDawnRange1';
+let rangeDirty=false,rangeSaved=true;
+function rangeKey(id,index){
+ return index===-2?guns[id]:buildsFor(id)[index===-1?equippedBuild(id):index]
+}
+function rangeRecord(id,index,wall=false){
+ const key=rangeKey(id,index);
+ const saved=rangeBook.get(key)?.[+wall];
+ if(saved&&saved.rank===(key===guns[id]?0:forge.weapons[id].rank))return saved
+}
+function recordDrill(id,index,wall,sample){
+ const key=rangeKey(id,index);
+ if(!key)return;
+ let pair=rangeBook.get(key);
+ if(!pair)rangeBook.set(key,pair=[null,null]);
+ pair[+wall]=sample;rangeDirty=true
+}
+function visitRecords(fn){
+ for(const g of guns){
+  const id=g.id,list=buildsFor(id);
+  for(let i=-2;i<list.length;i++){
+   if(i===-1)continue;
+   const b=list[i],key=b?JSON.stringify([id,b.name,...fittingKeys.map(k=>b.parts[k])]):String(id);
+   fn(id,i,key)
+  }
+ }
+}
+function readRangeBook(){
+ try{
+  const data=JSON.parse(localStorage[RANGE_KEY]||'null');if(!data)return;
+  visitRecords((id,i,key)=>{
+   const pair=data[key];if(!Array.isArray(pair))return;
+   const records=[null,null];
+   for(let mode=0;mode<2;mode++){
+    const s=pair[mode];
+    if(!s||s.rank!==(i===-2?0:forge.weapons[id].rank)||!rangeDistances.includes(s.distance))continue;
+    const fields=mode?['shots','count','width','height']:['shots','hits','peak','damage','kills','totalTTK','motion','mod','loan'];
+    if(!fields.every(k=>Number.isFinite(s[k])&&s[k]>=0&&s[k]<1e10)||!s.shots)continue;
+    if(mode?s.count>160||s.width>600||s.height>450:!rangeSpeeds[s.motion]||!runes[s.mod]||!sockets.core[s.loan]||s.hits>s.shots)continue;
+    const copy=records[mode]={rank:s.rank,distance:s.distance,free:!!s.free,stance:forgeInt(s.stance,3)};
+    for(const k of fields)copy[k]=s[k];
+    if(mode&&Array.isArray(s.points)&&s.points.length===s.count&&s.points.every(p=>Number.isInteger(p)&&abs(p)<30010000))copy.points=s.points
+   }
+   rangeBook.set(rangeKey(id,i),records)
+  })
+ }catch{}
+}
+function flushRangeBook(){
+ if(!rangeDirty)return;
+ const data=Object.create(null);
+ visitRecords((id,i,key)=>{
+  const target=rangeRecord(id,i),wall=rangeRecord(id,i,true);
+  if(target||wall)data[key]=[target,wall]
+ });
+ try{localStorage[RANGE_KEY]=JSON.stringify(data);rangeDirty=false;rangeSaved=true}catch{rangeSaved=false}
+}
+readRangeBook();
+function startDrillShot(a){
+ const lane=rangeLane;
+ let s=lane.wall?lane.group:a.tests[+rangeStock];
+ if(!s)s=lane.group={shots:0,count:0,width:0,height:0,points:[]};
+ if(!s.shots){
+  s.distance=lane.distance;s.motion=lane.motion;s.rank=a.fit?.rank||0;
+  s.mod=a.mod;s.loan=!rangeStock&&rangeLoan?.id===a.id?rangeLoan.core:0;
+  s.free=false;s.stance=0;
+  recordDrill(a.id,rangeStock?-2:-1,lane.wall,s)
+ }
+ s.stance|=zoom>=.8?2:1;
+ if(abs(P.x)>.4||abs(P.z-11.4)>.4||P.h>.1)s.free=true;
+ if(lane.wall)s.shots++;
+ else lane.active=s;
+ rangeDirty=true
+}
+function stampRange(o,v,limit,main){
+ if(v[2]>=-.00001)return null;
+ const z=11.4-rangeLane.distance,t=(z-o[2])/v[2],x=o[0]+t*v[0],y=o[1]+t*v[1];
+ if(t<=0||t>=limit||abs(x)>3||y<0||y>4.5)return null;
+ const marks=rangeLane.marks;
+ const points=rangeLane.group.points;
+ if(marks.length>=160){marks.shift();points.shift()}
+ // The sign denotes the central projectile. Keep the figure independent
+ // of how many pixels the renderer or the display uses for a metre.
+ points.push((main?1:-1)*((Math.round(x*1000)+3000)*5000+Math.round(y*1000)+1));
+ marks.push({x,y,z,shot:rangeLane.group.shots,main});
+ if(main)crack('metal',[x,y,z]);
+ return t
+}
+function measureGroup(){
+ const {marks,group}=rangeLane;
+ if(!marks.length)return;
+ // Only recompute on a shot. Count the visible marks, including pellets.
+ let l=3,r=-3,b=4.5,t=0;
+ for(const p of marks){l=min(l,p.x);r=max(r,p.x);b=min(b,p.y);t=max(t,p.y)}
+ group.width=Math.round((r-l)*100);group.height=Math.round((t-b)*100);group.count=marks.length
+}
+function placeTargets(){
+ enemies.length=0;
+ if(rangeLane.wall)return;
+ for(const x of [-3.8,0,3.8]){
+  spawn(0,x,11.4-rangeLane.distance,true);
+  const e=enemies[enemies.length-1];e.anchor=x;e.rail=rangeLane.motion?1.48:0;e.appear=.5
+ }
+}
+function configureRange(distance,motion,wall){
+ if(!practice||!rangeDistances.includes(distance)||!Number.isInteger(motion)||!rangeSpeeds[motion]||typeof wall!=='boolean')return false;
+ if(distance!==rangeLane.distance||motion!==rangeLane.motion)for(const a of kit)resetBuildScores(a,true);
+ Object.assign(rangeLane,{distance,motion,wall});
+ Object.assign(P,{x:0,z:11.4,h:0,vy:0,vx:0,vz:0,yaw:0,pitch:0,turnX:0,turnY:0,dash:0,cd:0,land:0,sprint:0});
+ stride=moveSpeed=swayX=swayY=bannerTime=popTime=0;
+ placeTargets();resetRangeWeapon();return true
+}
+function clearDrill(){
+ const a=action(),{distance,motion,wall}=rangeLane;
+ recordDrill(a.id,rangeStock?-2:-1,wall,null);
+ if(!wall){
+  const s=a.tests[+rangeStock]={hits:0,shots:0},entry=rangeKey(a.id,-1);
+  if(!rangeStock&&entry)a.buildScores.set(entry,s)
+ }
+ configureRange(distance,motion,wall);flushRangeBook();
+ message(wall?'Wall cleared':'Test reset',.76)
+}
+function setRangeLoan(loan){
+ const prev=rangeLoan;rangeLoan=loan;
+ for(const a of kit)if(a.id===prev?.id||a.id===loan?.id){
+  resetBuildScores(a);if(!rangeStock&&a===action())resetTargets()
+ }
+ syncFittings()
+}
+
 function resetTargets(){
+ interruptRange(rangeLane.active);
+ rangeLane.active=rangeLane.group=null;
+ rangeLane.marks.length=0;rangeLane.start=time;
+ traces.length=flashes.length=splinters.length=scars.length=0;
  for(const e of enemies){
-  e.hp=e.max;e.dead=false;e.hit=e.burn=e.flash=e.slow=e.tick=0;e.appear=max(.15,e.appear)
+  e.hp=e.max;e.dead=false;e.x=e.anchor;e.y=e.base;e.hit=e.burn=e.flash=e.slow=e.tick=e.dx=e.dz=0;e.appear=.5
  }
  numbers.length=0;hitTime=0
 }
@@ -668,7 +881,7 @@ function armsTick(dt){
  if(pressed&&triggerUntil>=0&&time>triggerUntil)cancelTrigger();
  let a=action(),g=gun();
  for(let w of kit){w.cool=max(-dt,w.cool-dt);w.age+=dt}
- if(swapping){swapping.t+=dt/swapping.d;if(swapping.t>=.49&&slot!==swapping.k){slot=swapping.k;action().pattern=0;shotKick=0;mixFX.handle('draw');if(practice)message(gun().name+'   ·   '+gun().kind,1)}
+ if(swapping){swapping.t+=dt/swapping.d;if(swapping.t>=.49&&slot!==swapping.k){if(practice)resetTargets();slot=swapping.k;action().pattern=0;shotKick=0;mixFX.handle('draw');if(practice)message(gun().name+'   ·   '+gun().kind,1)}
  if(swapping.t<1)return;swapping=null;a=action();g=gun()}
  if(reload){
  let r=reload;r.t+=dt/r.d;
@@ -756,13 +969,15 @@ function hurt(e,n,crit=false,mod=-1,v=null){
    if(!e.guard){burst(point(e),14,0xffaf6a,4);crack('metal',point(e));message('Shield broken')}
   }
  }
- let actual=Math.ceil(n);e.hp-=actual;e.hit=.096;e.flash=.073;
+ let actual=Math.ceil(n);
+ if(practice&&e.target){rangeDamage(action().tests[+rangeStock],e,actual,time);rangeDirty=true}
+ e.hp-=actual;e.hit=.096;e.flash=.073;
  if(v){e.dx+=v[0]*actual*.046/e.s;e.dz+=v[2]*actual*.046/e.s}
  if(mod===0){if(royale||e.burn<=0)e.tick=.38;e.burn=1.7}
  if(mod===1)e.slow=max(e.slow,2);
  floatNum(e,actual,crit);hitTime=.175;hitType=crit?'head':'hit';hitDmg=actual;
  if(e.hp>0)return;
- e.dead=true;e.respawn=1.38;hitType='kill';if(crit)critical++;
+ e.dead=true;e.respawn=practice?.55:1.38;hitType='kill';if(crit)critical++;
  let p=point(e);burst(p,26,crit?0xffb539:0xc32d55,6);burst(p,14,0xffe4a3,4);flareAt(p,.31,1.33,'255,63,54');
  mixFX.killSound(e,crit);if(royale){royaleKill(e,crit,mod);return}
  if(siege)siegeKill(e,crit,mod);
@@ -829,6 +1044,7 @@ function fireGun(){
   if(g.id===7&&!a.burst)shotPower*=1.35;
   if(g.id===9&&a.ammo===1)shotPower*=1.3
  }
+ if(practice)startDrillShot(a);
  const start=at(M(...o,pitch,-yaw),lerp(.162,0,zoom),-.197,-1.34);
  const right=wide||g.id===4&&spread>0?[cos(yaw),0,sin(yaw)]:null,up=right&&cross(right,dir);
  const group=wide?g.groups[step]:null,through=g.mode==='pierce'||g.mode==='bolt';
@@ -847,6 +1063,10 @@ function fireGun(){
   v=norm([dir[0]+right[0]*dx+up[0]*dz,dir[1]+up[1]*dz,dir[2]+right[2]*dx+up[2]*dz])
  }
  let block=raySolid(o,v),end=block.t,stop=false;
+ if(practice&&rangeLane.wall){
+  const t=stampRange(o,v,end,!l);
+  if(t!==null){end=t;stop=true}
+ }
  // Only piercing weapons need a sorted list. A single-hit round keeps
  // one nearest target, even on a shotgun shot into a crowded street.
  let hits=through?[]:null,closest=null,critHead=false;
@@ -891,7 +1111,7 @@ function fireGun(){
   crack(surface,p)
  }
  }
- if(g.mode==='blast'&&end<120){let c=add(p,times(v,-.16));explosion(c,master?4.34:3.1,47*shotPower);burst(c,22,0xff8139,5);flareAt(c,.38,2.28);if(!(block.b?.type==='keg'&&block.b.hp<=0))crack('keg',c)}
+ if(g.mode==='blast'&&end<120&&!(practice&&rangeLane.wall)){let c=add(p,times(v,-.16));explosion(c,master?4.34:3.1,47*shotPower);burst(c,22,0xff8139,5);flareAt(c,.38,2.28);if(!(block.b?.type==='keg'&&block.b.hp<=0))crack('keg',c)}
  if(g.id===3)trace(start,p,false,.135);
  else if(l<4)trace(start,p,g.id===8,g.id===8?.116:.061)
  }
@@ -901,7 +1121,8 @@ function fireGun(){
   if(fit.core||siege?.buffs[7]>0)weaponPulse(a,g,firstHit,shotPower)
  }
  if(practice){
-  const sample=a.tests[+rangeStock];sample.shots++;if(connected)sample.hits++
+  if(rangeLane.wall)measureGroup();
+  else rangeShot(a.tests[+rangeStock],connected,time)
  }
  if(connected){connections++;hitSnd(crit);if(royale&&crit)BR.headflash=.18}
  recoil(a,g,step)
@@ -914,7 +1135,7 @@ function collide(p,r){
  if(d===0){let cx=b.w-abs(p.x-b.x),cz=b.d-abs(p.z-b.z);if(cx<cz)p.x=b.x+(p.x>=b.x?1:-1)*(b.w+r);else p.z=b.z+(p.z>=b.z?1:-1)*(b.d+r)}else if(d<r*r){let t=r/sqrt(d)-1;p.x+=x*t;p.z+=z*t}
  }}
 function dash(){
- if(P.cd>0)return;
+ if(P.cd>0||practice&&rangeLane.wall)return;
  if(siege&&siege.ranks[12])for(let e of enemies)if(!e.dead&&squareD(e,P)<49){
   e.slow=max(e.slow,siege.ranks[12]);flareAt(point(e),.18,.84,'97,182,255')
  }
@@ -947,7 +1168,9 @@ function playerTick(dt){
  P.vz=lerp(P.vz,(x*sin(P.yaw)-z*cos(P.yaw))*speed/d,1-Math.exp(-dt*20));
  P.cd=max(0,P.cd-dt);P.dash=max(0,P.dash-dt);P.inv=max(0,P.inv-dt);
  let oldX=P.x,oldZ=P.z;
- P.x+=(P.dash>0?P.mx*24.6:P.vx)*dt;P.z+=(P.dash>0?P.mz*24.6:P.vz)*dt;collide(P,.34);
+ P.x+=(P.dash>0?P.mx*24.6:P.vx)*dt;P.z+=(P.dash>0?P.mz*24.6:P.vz)*dt;
+ if(practice&&rangeLane.wall){P.x=P.vx=P.vz=P.dash=P.h=P.vy=0;P.z=11.4}
+ collide(P,.34);
  moveSpeed=clamp(hypot(P.vx,P.vz)*.158);let before=floor(stride/PI);stride+=min(dt*moveSpeed*12,hypot(P.x-oldX,P.z-oldZ)*1.9);
  if(floor(stride/PI)!==before&&P.h===0&&P.dash<=0)mixFX.step();
  P.vy-=dt*20;P.h+=P.vy*dt;if(P.h<=0){if(P.vy< -3){P.land=min(1,-P.vy/6);mixFX.step(true)}P.h=0;P.vy=0}
@@ -964,11 +1187,17 @@ function playerTick(dt){
  }
 }
 function mobTick(e,dt){
- if(e.dead){if(practice&&(e.respawn-=dt)<=0){e.dead=false;e.hp=e.max;e.appear=0;e.burn=e.slow=0}return}
+ if(e.dead){
+  if(!practice||(e.respawn-=dt)>0)return;
+  e.dead=false;e.hp=e.max;e.appear=.3;e.burn=e.slow=e.tick=e.hit=e.flash=e.dx=e.dz=0
+ }
  e.appear+=dt;e.flash=max(0,e.flash-dt);e.hit=max(0,e.hit-dt);e.slow=max(0,e.slow-dt);
  if(e.burn>0){e.burn-=dt;e.tick-=dt;if(e.tick<=0){e.tick=.38;hurt(e,5);burst(point(e),3,lava,1.33);if(e.dead)return}}
+ if(practice){
+  if(e.rail)e.x=e.anchor+e.rail*sin((time-rangeLane.start)*(rangeLane.motion===1?1.35:2.65));
+  return
+ }
  e.y=e.base+.094*sin(e.phase+time*2.48);
- if(practice){e.x=e.anchor+e.rail*sin(time*1.05+e.phase);return}
  siegeMob(e,dt)
 }
 function siegeKill(e,crit,mod){
