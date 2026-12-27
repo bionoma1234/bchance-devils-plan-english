@@ -326,17 +326,17 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
  .socket{padding:.6em;gap:.6em}.socket em{font-size:.88em}
 }
 @media(max-aspect-ratio:1/1),(max-width:610px){
- #panel.forgeScreen{padding:clamp(15px,2.35vh,30px) 4vw 0;font-size:clamp(12px,3.27vw,16px)}
+ #panel.forgeScreen{padding:clamp(15px,2.35vh,30px) 4vw 0;font-size:clamp(12px,min(3.27vw,1.37vh),16px)}
  .smith{width:min(100%,550px);gap:clamp(9px,1.35vh,18px)}
- .smith h1{font-size:clamp(24px,7.2vw,42px)}
+ .smith h1{font-size:clamp(24px,min(7.2vw,3.12vh),42px)}
  .smith header{padding-right:49px} .forgeScreen .close{top:clamp(16px,2.6vh,34px)}
  .smith .bank{font-size:.9em;gap:.18em;flex-wrap:wrap}
  .smith .bank b{font-size:1.3em}
  .smith .bank svg{width:1em}
- .workbench{grid-template-columns:minmax(0,1fr);gap:1.15vh}
+ .workbench{grid-template-columns:minmax(0,1fr);gap:1vh}
  .benchMain{gap:1vh}#forgeLevel{gap:.9vh}
  #forgeTabs button{padding:.55em}
- #forgeModel{height:clamp(91px,12.5vh,179px)}
+ #forgeModel{height:clamp(85px,12.3vh,179px)}
  .signature{min-height:0;font-size:1em}
  .mounts{gap:1vh;grid-template-rows:auto auto}
  .socketGroup{gap:4px;grid-template-rows:auto auto auto auto}
@@ -524,9 +524,21 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
  .smith{gap:1.72vh}
  #panel.forgeScreen{padding-block:2.9vh}
  .smith footer{padding-top:1.6vh}
+ .buildSheet{gap:.8vh}
+ .statLine{padding-block:.26em}
+ .matchGuns canvas{height:clamp(72px,13vh,170px)}
+ .matchDiff .matchRow{min-height:1.43em}
+ #buildActions{padding-top:.72vh}
 }
 @media(max-aspect-ratio:1/1),(max-width:730px){
- .benchMain{gap:.77vh}
+ .benchMain{gap:.65vh}
+ .smith{gap:1vh}
+ .smith .rankRow small{font-size:.77em}
+ .mountTabs button{padding-block:.38em}
+ #forgeTabs button{padding-block:.45em}
+ .forgeStats{row-gap:.38em}
+ .smith footer{gap:.44em;padding-block-start:.88vh}
+ .smith .signature{font-size:.97em}
  #buildBar{gap:.42em}
  #buildBar select{padding-left:.61em;padding-right:1.65em;background-size:10px;background-position:right .54em center}
  #buildBar button{padding-inline:.66em;font-size:.91em;gap:.36em;letter-spacing:0}
@@ -549,6 +561,9 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
  .statLine{padding-block:.53em}
  .statLine span,.matchDiff small{font-size:.78em}
  .statKey{font-size:11.6px;text-wrap:balance}
+ .buildSheet{gap:1vh}
+ .matchDiff .matchRow{line-height:1.3}
+ .matchRow small{letter-spacing:.05em}
  .matchDiff .matchRow{font-size:.96em;min-height:1.85em}
  #buildActions{flex-direction:column;gap:.42em;padding:.5vh 0 max(1.3vh,env(safe-area-inset-bottom))}
  #buildActions>div{justify-content:space-around;width:100%;gap:.7em}
@@ -572,5 +587,32 @@ nav button{height:6.5vh;font-size:3vh}nav .paint{font-size:3.1vh}#utility button
 @media(max-width:730px),(max-aspect-ratio:1/1){
  #buildActions>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
  .editTarget{grid-column:1/-1;max-width:none;text-align:center;line-height:1.4}
+}
+
+@media(max-height:876px) and (max-aspect-ratio:1/1){
+ #panel.forgeScreen{padding-top:14px}
+ .smith{gap:7px}
+ .smith header{padding-right:45px}
+ .forgeScreen .close,.compareScreen .close{top:13px}
+ .smith h1{font-size:24px}
+ #forgeLevel,.benchMain{gap:5px}
+ .smith .signature{font-size:.94em;min-height:0}
+ #forgeModel{height:clamp(78px,10.8vh,93px)}
+ .smithUpgrade,.mastered{padding:.62em}
+ .socketGroup{grid-auto-rows:minmax(43px,auto)}
+ .socketGroup .socket{min-height:43px;padding-block:.39em}
+ .mounts{gap:5px}
+ .mountTabs button{padding-block:.3em}
+ .mountTabs .icon{height:1.47em;width:1.47em}
+ .smith footer .paint{padding-block:.75em}
+ .statLine{padding-block:.38em}
+ .matchDiff .matchRow{min-height:1.57em}
+}
+@media(min-width:731px) and (min-aspect-ratio:1/1) and (max-height:800px){
+ .buildSheet{gap:.6vh}
+ .statLine{padding-block:.23em}
+ .matchGuns canvas{height:12.6vh}
+ .buildSheet header{margin-bottom:.36vh}
+ #panel.compareScreen{padding-block:2vh}
 }
 
