@@ -228,7 +228,7 @@ function saveBuild(id,name,at=-1){
  if(!w||!name||!Number.isInteger(at)||buildTaken(list,name,at))return false;
  if(at===-1){if(list.length>=BUILD_LIMIT)return false;at=list.length}
  else if(!list[at])return false;
- const a=practice&&kit[id];
+ const a=practice&&kit[id],draft=a&&equippedBuild(id)<0?rangeBook.get(a):null;
  if(rangeBook.has(list[at]))rangeDirty=true;
  if(a?.buildScores)a.buildScores.delete(list[at]);
  list[at]={name,parts:copyParts(w)};
@@ -237,9 +237,14 @@ function saveBuild(id,name,at=-1){
   a.tests[0]={...a.tests[0]};
   (a.buildScores??=new Map()).set(list[at],a.tests[0]);
   if(a.tests[0].shots)recordDrill(id,at,false,a.tests[0]);
-  if(a===action()&&!rangeStock&&rangeLane.group){
-   rangeLane.group={...rangeLane.group,points:rangeLane.group.points.slice()};recordDrill(id,at,true,rangeLane.group)
+  else if(draft?.[0])recordDrill(id,at,false,draft[0]);
+  const group=a===action()&&!rangeStock&&rangeLane.group||draft?.[1];
+  if(group){
+   const copy={...group,points:group.points.slice()};
+   if(group===rangeLane.group)rangeLane.group=copy;
+   recordDrill(id,at,true,copy)
   }
+  rangeBook.delete(a)
  }
  for(const gun of kit)if(gun.id===id)buildLabel(gun);
  saveForge();flushRangeBook();return true
@@ -276,6 +281,7 @@ function equipBuild(id,index){
  if(stock)rangeStock=false;
  syncFittings(stock,stock?null:id);
  if(a?.tests){
+  rangeBook.delete(a);
   const scores=a.buildScores??=new Map();
   if(!scores.has(entry))scores.set(entry,changed?{hits:0,shots:0}:a.tests[0]);
   a.tests[0]=scores.get(entry);
@@ -323,7 +329,7 @@ function upgradeWeapon(id){
  if(!f||f.rank>=5||forge.embers<rankCosts[f.rank])return false;
  forge.embers-=rankCosts[f.rank++];
  if(practice&&kit[id]){
-  resetBuildScores(kit[id]);if(!rangeStock&&id===slot)resetTargets()
+  rangeBook.delete(kit[id]);resetBuildScores(kit[id]);if(!rangeStock&&id===slot)resetTargets()
  }
  syncFittings();saveForge();return true
 }
@@ -332,7 +338,7 @@ function fitWeapon(id,key,value){
  if(!f||!fittingKeys.includes(key)||!Number.isInteger(value)||!sockets[key][value]||sockets[key][value][2]>f.rank)return false;
  if(f[key]!==value){
   forge.selected[id]=-1;
-  if(practice&&kit[id]?.tests){kit[id].tests[0]={hits:0,shots:0};if(!rangeStock&&id===slot)resetTargets()}
+  if(practice&&kit[id]?.tests){rangeBook.delete(kit[id]);kit[id].tests[0]={hits:0,shots:0};if(!rangeStock&&id===slot)resetTargets()}
  }
  f[key]=value;
  if(key==='core'&&siege?.loan?.id===id&&state!=='forge')setLoan(null);
@@ -493,7 +499,9 @@ const rangeLane={distance:10,motion:0,wall:false,marks:[],start:0,active:null,gr
 const rangeBook=new WeakMap(),RANGE_KEY='deadAtDawnRange1';
 let rangeDirty=false,rangeSaved=true;
 function rangeKey(id,index){
- return index===-2?guns[id]:buildsFor(id)[index===-1?equippedBuild(id):index]
+ if(index===-2)return guns[id];
+ if(index===-1)return buildsFor(id)[equippedBuild(id)]||(practice?kit[id]:null);
+ return buildsFor(id)[index]
 }
 function rangeRecord(id,index,wall=false){
  const key=rangeKey(id,index);
@@ -505,7 +513,8 @@ function recordDrill(id,index,wall,sample){
  if(!key)return;
  let pair=rangeBook.get(key);
  if(!pair)rangeBook.set(key,pair=[null,null]);
- pair[+wall]=sample;rangeDirty=true
+ pair[+wall]=sample;
+ if(!practice||key!==kit[id])rangeDirty=true
 }
 function visitRecords(fn){
  for(const g of guns){
@@ -561,7 +570,7 @@ function startDrillShot(a){
  if(abs(P.x)>.4||abs(P.z-11.4)>.4||P.h>.1)s.free=true;
  if(lane.wall)s.shots++;
  else lane.active=s;
- rangeDirty=true
+ if(rangeStock||a.buildName)rangeDirty=true
 }
 function stampRange(o,v,limit,main){
  if(v[2]>=-.00001)return null;
@@ -601,20 +610,21 @@ function configureRange(distance,motion,wall){
  stride=moveSpeed=swayX=swayY=bannerTime=popTime=0;
  placeTargets();resetRangeWeapon();return true
 }
+function newTargetSample(a){
+ const s=a.tests[+rangeStock]={hits:0,shots:0},entry=buildsFor(a.id)[equippedBuild(a.id)];
+ if(!rangeStock&&entry)a.buildScores.set(entry,s)
+}
 function clearDrill(){
  const a=action(),{distance,motion,wall}=rangeLane;
  recordDrill(a.id,rangeStock?-2:-1,wall,null);
- if(!wall){
-  const s=a.tests[+rangeStock]={hits:0,shots:0},entry=rangeKey(a.id,-1);
-  if(!rangeStock&&entry)a.buildScores.set(entry,s)
- }
+ if(!wall)newTargetSample(a);
  configureRange(distance,motion,wall);flushRangeBook();
  message(wall?'Wall cleared':'Test reset',.76)
 }
 function setRangeLoan(loan){
  const prev=rangeLoan;rangeLoan=loan;
  for(const a of kit)if(a.id===prev?.id||a.id===loan?.id){
-  resetBuildScores(a);if(!rangeStock&&a===action())resetTargets()
+  rangeBook.delete(a);resetBuildScores(a);if(!rangeStock&&a===action())resetTargets()
  }
  syncFittings()
 }
@@ -970,7 +980,7 @@ function hurt(e,n,crit=false,mod=-1,v=null){
   }
  }
  let actual=Math.ceil(n);
- if(practice&&e.target){rangeDamage(action().tests[+rangeStock],e,actual,time);rangeDirty=true}
+ if(practice&&e.target){rangeDamage(action().tests[+rangeStock],e,actual,time);if(rangeStock||action().buildName)rangeDirty=true}
  e.hp-=actual;e.hit=.096;e.flash=.073;
  if(v){e.dx+=v[0]*actual*.046/e.s;e.dz+=v[2]*actual*.046/e.s}
  if(mod===0){if(royale||e.burn<=0)e.tick=.38;e.burn=1.7}

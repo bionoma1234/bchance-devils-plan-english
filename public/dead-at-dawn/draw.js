@@ -428,7 +428,7 @@ function drawRangeHud(sc,m,pad,bottom){
  const room=W-2*m-3*size-10;
  label(lane,m,pad,16*sc,goldUI,'left','sans','bold',room);
  label(stock,m,pad+22*sc,20*sc,cream,'left','serif','bold',room);
- if(!short&&!touchMode)label(compact?'T   SETUP':'T   RANGE SETUP     ·     J   RESULTS',m,pad+45*sc,small,c,'left','sans','bold',room);
+ if(!touchMode)label(compact||short?'T  SETUP   ·   J  RESULTS':'T   RANGE SETUP     ·     J   RESULTS',m,pad+45*sc,small,c,'left','sans','bold',room);
  const x=W-m-3*size,y=pad-(short?13:17)*sc,h=(short?49:74)*sc;
  ctx.save();ctx.shadowBlur=ctx.shadowOffsetY=0;
  ctx.fillStyle='#100e1bbf';ctx.fillRect(x,y,size*3,h);
@@ -456,7 +456,7 @@ function drawRangeHud(sc,m,pad,bottom){
   label('Pause for setup',m,bottom-17*sc,small,cream,'left');return
  }
  const leftW=compact?W*.44:W*.38;
- const controls=wall?'L   TARGETS     ·     Y   CLEAR':a.buildCount?'[ ]   SWITCH     ·     B   FACTORY':'G   FORGE     ·     B   FACTORY';
+ const controls=wall?'L   TARGETS     ·     Y   CLEAR':(a.buildCount?'[ ]   SWITCH':'G   FORGE')+'     ·     B   '+(rangeStock?'CUSTOM':'FACTORY');
  label(controls,m,bottom-24*sc,small,c,'left','sans','bold',leftW);
  label(wall?'25 CM GRID     ·     160 MARKS':'−  /  +   DISTANCE     ·     M   MOTION',m,bottom-2*sc,small,cream,'left','sans','bold',leftW)
 }

@@ -262,7 +262,7 @@ function resultRows(id,l,r,score){
  };
  function sheet(wall){
   const a=latest(l,wall),b=latest(r,wall);
-  if(!a&&!b)return practice&&rangeLane.wall===wall?'<p class="emptyTest">'+(wall?'Fire at the recoil wall to record a group.':'Shoot a target to record your first test.')+' Switch builds with [ ] or from Pause.</p>':'';
+  if(!a&&!b)return practice&&rangeLane.wall===wall?'<p class="emptyTest">'+(wall?'Fire at the recoil wall to record a group.':'Shoot a target to record your first test.')+(buildsFor(id).length?' Switch builds from Pause.':' Save a build in the Forge to keep results.')+'</p>':'';
   const same=a&&b&&!a.free&&!b.free&&a.distance===b.distance&&a.stance===b.stance&&a.stance!==3&&
    (wall?a.shots===b.shots&&a.count===b.count:a.motion===b.motion&&a.loan===b.loan&&a.mod===b.mod);
   const describe=s=>{
@@ -305,6 +305,7 @@ function runTrial(id,button){
  if(rangeStock!==(i===-2))toggleRangeStock();
  slot=id;
  configureRange(+data.depth,+data.pace,!!+data.board);
+ if(!rangeLane.wall)newTargetSample(action());
  play();message(rangeStock?'Factory':action().buildName||'Custom',.75)
 }
 
@@ -734,7 +735,7 @@ function armory(inRange=false){
  function setRune(){
   if(kit[k].mod===localMod)return;
   kit[k].mod=localMod;
-  resetBuildScores(kit[k],true);if(k===slot)resetTargets()
+  rangeBook.delete(kit[k]);resetBuildScores(kit[k],true);if(k===slot)resetTargets()
  }
  $('#accept').onclick=()=>{if(inRange){setRune();play();swapping=null;requestSwap(k)}else home()};
  let img=$('#inspect'),startX,pending=null,rotation=0;
