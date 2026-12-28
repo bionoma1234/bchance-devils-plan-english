@@ -7,6 +7,7 @@ The source for the **BChance Games** game library and its first playable collect
 | URL path | Purpose |
 | --- | --- |
 | `/` | BChance Games home and game catalog |
+| `/riftcourt/` | Riftcourt · 1v1 and 2v2 elemental arena. Preserves `?room=` codes when opening the dedicated game service. |
 | `/pocket-pals/` | Pocket Ops · 3v3 tactical shooter with matchmaking, private rooms and local bot battles |
 | `/devils-plan/` | Devil's Plan game selection and legacy beta lobby |
 | `/devils-plan/heavy-13/` | Reconstructed Heavy 13 vs computer |

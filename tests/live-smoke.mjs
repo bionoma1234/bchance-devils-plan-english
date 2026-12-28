@@ -11,6 +11,8 @@ async function verifyPage(path,expected){
  console.log('LIVE OK '+path+' ('+page.length+' bytes)');
 }
 assert.equal(typeof WebSocket,'function','Node 22+ WebSocket is required');
+await verifyPage('/','id="riftcourt"');
+await verifyPage('/riftcourt/','https://riftcourt-arena.brian3-kim.chatgpt.site/');
 await verifyPage('/jakbox/','Prompt Clash');
 await verifyPage('/jakbox/','jak:faker');
 console.log('LIVE STEP custom domain sixth-game check');
