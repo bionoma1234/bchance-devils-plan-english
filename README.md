@@ -7,6 +7,7 @@ The source for the **BChance Games** game library and its first playable collect
 | URL path | Purpose |
 | --- | --- |
 | `/` | BChance Games home and game catalog |
+| `/pocket-pals/` | Pocket Pals · tabletop 3v3 with online matchmaking, private lobbies and offline bots |
 | `/devils-plan/` | Devil's Plan game selection and legacy beta lobby |
 | `/devils-plan/heavy-13/` | Reconstructed Heavy 13 vs computer |
 | `/devils-plan/memory-poker/` | Reconstructed Memory Poker solo/AI game |
@@ -98,3 +99,26 @@ The new multiplayer mode is an independent interpretation of documented gameplay
 - The Faker sees the category but not the prompt during submissions. Once all respond, the prompt and answers are publicly revealed for discussion, followed by secret accusation voting. The round has 2 tasks with 3 players or 3 with 4–6 players. Unanimity of all non-Fakers catches the Faker, or they escape after the final task.
 - Scoring is an **original JakBox adaptation**, with no premature scoreboard reveal of the Faker. There is no original Jackbox artwork or code, and the remote mode uses digital representations of physical gestures.
 - Official reference: https://www.jackboxgames.com/games/the-jackbox-party-pack-3/fakin-it ; the newer Fakin’ It XL has additional game types and up to eight players, which are not included here.
+
+## Pocket Pals
+
+The browser and the authoritative room use the same fixed-step simulation in
+`public/pocket-pals/sim.js`. The renderer and mobile controls live alongside it.
+Run `npm run dev`, then open `/pocket-pals/`. Desktop controls are WASD, mouse
+and Space. Hold F for assisted aim. On touchscreens the left stick moves, the
+right fires and aims, and the skill button triggers your kit.
+
+- Quick Play puts players on the same map and mode in a ten-second queue. The
+  first player sets bot level and custom cover. Friends rooms use a six-character
+  code and the host starts each round. Vacant seats go to bots.
+- The Live Capture editor uses local camera or photo pixels. Draw up to twelve
+  cover boxes. A steady camera is needed because the layout stays fixed. Only
+  validated rectangles are sent to the room. Other players see a play mat.
+  The camera needs HTTPS or localhost. No image storage is required.
+- WebSocket routes under `/api/pocket/` use separate object names in the existing
+  ROOMS binding. The server simulates 30 steps per second and sends 15 snapshots
+  per second. Matches are ephemeral. A departing player is replaced by a bot.
+- `npm test` covers the simulation, rooms, and existing games. Set `CHROME_PATH`
+  to a local Chrome binary to run the CI browser tests locally. These tests use
+  simulated touch screens and a synthetic camera. The live smoke script checks a
+  two-player private game on games.bchance.co after deployment.

@@ -1,0 +1,507 @@
+// Shared fixed-step rules for the solo browser and the authoritative room.
+// Distances are desk units. Timers, including cooldowns, are in seconds.
+export const W = 1200, H = 720, R = 22;
+const CX = W/2, CY = H/2, ZONE = 112, ROUND = 90, PI = Math.PI;
+export const HEROES = [
+  { name:'Mochi', animal:'Bunny', color:'#ffa4bc' },
+  { name:'Miso', animal:'Cat', color:'#ffba65' },
+  { name:'Kiwi', animal:'Frog', color:'#8ce3bb' },
+  { name:'Choco', animal:'Bear', color:'#c88d61' },
+];
+export const KITS = [
+  { name:'Pop Star', gun:'Bubble SMG', skill:'Dash', desc:'Spray bubbles and dash out of danger.', color:'#66ceff',
+    cd:3.6, reload:1.15, mag:18, interval:.133, damage:12, speed:810, range:660, radius:7, spread:.048, count:1, ideal:230 },
+  { name:'Sweet Tooth', gun:'Candy Scatter', skill:'Heal', desc:'Scatter candy up close. Heal nearby pals.', color:'#ff8fae',
+    cd:7, reload:1.35, mag:6, interval:.6, damage:12, speed:750, range:400, radius:6, spread:.28, count:7, ideal:92 },
+  { name:'Sharp Shot', gun:'Star Rail', skill:'Shield', desc:'Snipe from afar. Block hits for 1.6s.', color:'#ab92ed',
+    cd:7.5, reload:1.65, mag:4, interval:.9, damage:54, speed:1450, range:1160, radius:6, spread:0, count:1, ideal:420 },
+  { name:'Fizz Kid', gun:'Soda Mortar', skill:'Burst', desc:'Splash on impact. Push rivals away.', color:'#ffbc50',
+    cd:6, reload:1.4, mag:6, interval:.7, damage:44, speed:570, range:690, radius:10, spread:0, count:1, ideal:240 },
+];
+export const MODES = [
+  { name:'Team Pop', desc:'First team to 12 KOs wins.', goal:12 },
+  { name:'Hold the Star', desc:'Keep rivals off the star for 30 seconds.', goal:30 },
+];
+const rects = rows => rows.map(([x,y,w,h])=>({x,y,w,h}));
+export const MAPS = [
+  { name:'Study Hall', walls:rects([
+    [224,160,120,138],[259,460,172,100],[460,68,182,106],[416,309,54,131],
+    [856,422,120,138],[769,160,172,100],[558,546,182,106],[730,280,54,131]
+  ]) },
+  { name:'Snack Break', walls:rects([
+    [241,298,126,124],[328,104,112,112],[328,504,112,112],[542,148,116,90],
+    [833,298,126,124],[760,104,112,112],[760,504,112,112],[542,482,116,90]
+  ]) },
+  { name:'Key Garden', walls:rects([
+    [202,152,260,85],[226,416,88,98],[386,342,80,184],[553,64,94,102],
+    [738,483,260,85],[886,206,88,98],[734,194,80,184],[553,554,94,102]
+  ]) },
+  { name:'Live Capture', walls:[] },
+];
+const BOT_NAMES = ['Boba','Sesame','Yuzu','Peach','Tofu','Maple'];
+const BOT_KITS = [[0,1,2],[1,3,0],[3,2,1],[2,0,3]];
+const clamp = (v,lo,hi) => Math.max(lo,Math.min(v,hi));
+const valid = (n,max,fallback=0) => Number.isInteger(n) && n>=0 && n<=max ? n : fallback;
+const length = (x,y) => Math.sqrt(x*x+y*y);
+const dist = (p,q) => length(q.x-p.x,q.y-p.y);
+const rng = g => (g.seed=(Math.imul(g.seed,1664525)+1013904223)>>>0) / 4294967296;
+const tenth = x => Math.round(x*10)/10, timer = x => Math.round(x*100)/100;
+const angle = x => Math.round(x*1000)/1000;
+
+// Slab intersection. Parameter is the fraction of the movement or ray
+// to the first solid surface. Inflate boxes for players and projectiles.
+function firstWall(walls,x,y,dx,dy,pad) {
+  let hit = Infinity;
+  for (const w of walls) {
+    const x1=w.x-pad-x, x2=w.x+w.w+pad-x, y1=w.y-pad-y, y2=w.y+w.h+pad-y;
+    if ((x1>0 && dx<x1) || (x2<0 && dx>x2) || (y1>0 && dy<y1) || (y2<0 && dy>y2)) continue;
+    let enter=0, exit=1;
+    if (dx) {
+      enter = Math.max(enter,(dx>0?x1:x2)/dx);
+      exit = Math.min(exit,(dx>0?x2:x1)/dx);
+    }
+    if (dy) {
+      enter = Math.max(enter,(dy>0?y1:y2)/dy);
+      exit = Math.min(exit,(dy>0?y2:y1)/dy);
+    }
+    if (enter<=exit && enter<hit) hit=enter;
+  }
+  return hit;
+}
+const clear = (walls,p,q,pad) => firstWall(walls,p.x,p.y,q.x-p.x,q.y-p.y,pad)===Infinity;
+
+function openPoint(walls,x,y,pad) {
+  return x>=pad && y>=pad && x<=W-pad && y<=H-pad && firstWall(walls,x,y,0,0,pad)===Infinity;
+}
+
+// Visibility graph of the corners of the cover. Build it once per round.
+// A bot can then change its mind cheaply, even on a player-drawn course.
+function buildNav(walls) {
+  const points=[{x:80,y:CY},{x:W-80,y:CY}];
+  if (openPoint(walls,CX,CY,R)) points.push({x:CX,y:CY});
+  for (const w of walls) {
+    for(const x of [w.x-R-2,w.x+w.w+R+2]) for(const y of [w.y-R-2,w.y+w.h+R+2]) {
+      if (openPoint(walls,x,y,R)) points.push({x,y});
+    }
+  }
+  const n=points.length, lengths=new Float64Array(n*n).fill(Infinity);
+  for(let i=0;i<n;i++){
+    lengths[i*n+i]=0;
+    for(let j=0;j<i;j++) if(clear(walls,points[i],points[j],R-.1)) {
+      lengths[i*n+j]=lengths[j*n+i]=dist(points[i],points[j]);
+    }
+  }
+  for(let k=0;k<n;k++) for(let i=0;i<n;i++){
+    const a=lengths[i*n+k];
+    if (!Number.isFinite(a)) continue;
+    for(let j=0;j<n;j++) {
+      const d=a+lengths[k*n+j];
+      if(d<lengths[i*n+j]) lengths[i*n+j]=d;
+    }
+  }
+  return {points,lengths,n};
+}
+
+function nextPoint(g,p,target) {
+  if (clear(g.walls,p,target,R-.1)) return target;
+  const {points,lengths,n}=g.nav;
+  let best=Infinity, first=target;
+  const ends=[];
+  for(let j=0;j<n;j++) if(clear(g.walls,target,points[j],R-.1)) ends.push([j,dist(target,points[j])]);
+  for(let i=0;i<n;i++) {
+    const a=dist(p,points[i]);
+    if(a>=best || a<.1 || !clear(g.walls,p,points[i],R-.1)) continue;
+    for(const [j,b] of ends) {
+      const cost=a+lengths[i*n+j]+b;
+      if(cost<best-.05 || (cost<best+.05 && a>dist(p,first))) {
+        first=points[i];
+        best=cost;
+      }
+    }
+  }
+  return first;
+}
+
+function cleanWalls(input,mode) {
+  if(!Array.isArray(input)) return [];
+  const walls=[];
+  for(const w of input.slice(0,12)) {
+    if(!w || ![w.x,w.y,w.w,w.h].every(Number.isFinite)) continue;
+    const x=clamp(Math.round(w.x),145,W-145), y=clamp(Math.round(w.y),0,H);
+    const x2=clamp(Math.round(w.x+w.w),145,W-145), y2=clamp(Math.round(w.y+w.h),0,H);
+    if(x2-x<16 || y2-y<16) continue;
+    if(mode && length(CX-clamp(CX,x,x2),CY-clamp(CY,y,y2))<86) continue;
+    walls.push({x,y,w:x2-x,h:y2-y});
+  }
+  // Reject a barrier that seals off a team or the star, not the whole course.
+  const validMap=boxes=>{
+    const {lengths}=buildNav(boxes);
+    return Number.isFinite(lengths[1]) && (!mode || Number.isFinite(lengths[2]));
+  };
+  if(validMap(walls)) return walls;
+  const playable=[];
+  for(const w of walls) if(validMap([...playable,w])) playable.push(w);
+  return playable;
+}
+export function cleanOptions(options) {
+  const map=valid(options?.map,3),mode=valid(options?.mode,1),level=valid(options?.level,2,1);
+  return {map,mode,level,walls:map===3 ? cleanWalls(options?.walls,mode) : []};
+}
+
+function spawn(p) {
+  const k=KITS[p.kit];
+  Object.assign(p, {
+    x:p.team?W-80:80, y:[CY,171,549][p.id>>1], a:p.team?PI:0,
+    hp:100, respawn:0, protect:1.5, guard:0, ammo:k.mag, reload:0, recoil:0, delay:0,
+    vx:0, vy:0, hurt:0, regen:0, ai:null,
+  });
+}
+export function setPlayer(game,slot,profile) {
+  if(valid(slot,5,-1)<0) return;
+  const old=game.players[slot], bot=!profile;
+  const name=typeof profile?.name==='string' ? Array.from(profile.name.replace(/[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,16).join('') : '';
+  const playerName=bot?BOT_NAMES[slot]:name||'Player '+(slot+1);
+  if(old && game.t>0) {
+    // A bot taking over for a disconnected player inherits their actual state.
+    Object.assign(old,{bot,name:playerName,ai:null});
+    return;
+  }
+  const kit=bot?BOT_KITS[game.opts.map][slot>>1]:valid(profile.kit,3);
+  const p={id:slot,team:slot%2,name:playerName,bot,hero:bot?(slot+1)%4:valid(profile.hero,3),kit,cd:0,kills:0,deaths:0};
+  game.players[slot]=p;
+  spawn(p);
+}
+
+export function createGame(options) {
+  const opts=cleanOptions(options);
+  const walls=opts.map===3 ? opts.walls : MAPS[opts.map].walls;
+  const game={
+    t:0, remaining:ROUND, winner:null, opts, walls, nav:buildNav(walls), scores:[0,0], hold:[0,0],
+    players:[], shots:[], effects:[], serial:0, seed:0x921f3751,
+    zone:opts.mode ? {x:CX,y:CY,r:ZONE,team:-1,contested:false} : null
+  };
+  for(let i=0;i<6;i++) setPlayer(game,i,null);
+  return game;
+}
+
+function fx(g,type,at,team,life,extra) {
+  g.effects.push({id:++g.serial,type,x:tenth(at.x),y:tenth(at.y),team,life,age:0,...extra});
+}
+function slide(g,p,dx,dy) {
+  // Axis-separated so sliding along an edge works with a diagonal thumbstick.
+  const u=firstWall(g.walls,p.x,p.y,dx,0,R-.01);
+  p.x=clamp(p.x+dx*Math.min(1,Math.max(0,u-.002)),R,W-R);
+  const v=firstWall(g.walls,p.x,p.y,0,dy,R-.01);
+  p.y=clamp(p.y+dy*Math.min(1,Math.max(0,v-.002)),R,H-R);
+}
+function dash(g,p,x,y,d) {
+  // Clip before the sweep. Clipping afterwards can put a diagonal dash
+  // inside an object that touches the top or bottom of a captured arena.
+  const dx=clamp(p.x+x*d,R,W-R)-p.x, dy=clamp(p.y+y*d,R,H-R)-p.y;
+  const t=firstWall(g.walls,p.x,p.y,dx,dy,R-.05);
+  const reach=clamp(t-.004,0,1);
+  p.x+=dx*reach;
+  p.y+=dy*reach;
+}
+function damage(g,q,by,amount) {
+  if(q.hp<=0 || q.team===by.team || q.guard>0 || q.protect>0) return;
+  q.hp=Math.max(0,q.hp-amount);
+  q.hurt=4;
+  if(q.hp>0) {
+    // A scatter volley should read as a single hit.
+    if(q.lastHit==null || g.t-q.lastHit>.068) {
+      fx(g,'hit',q,by.team,.16,{slot:q.id});
+      q.lastHit=g.t;
+    }
+    return;
+  }
+  q.respawn=2.6;
+  q.deaths++;
+  q.vx=q.vy=0;
+  by.kills++;
+  if(!g.opts.mode && g.scores[by.team]<MODES[0].goal) g.scores[by.team]++;
+  fx(g,'pop',q,by.team,.58,{slot:q.id,by:by.id});
+}
+function useSkill(g,p,x,y) {
+  if(p.cd>0) return;
+  p.cd=KITS[p.kit].cd;
+  if(p.kit===0) {
+    const at={x:p.x,y:p.y}, d=length(x,y);
+    dash(g,p,d>.05?x/d:Math.cos(p.a),d>.05?y/d:Math.sin(p.a),160);
+    p.guard=Math.max(p.guard,.23);
+    fx(g,'dash',at,p.team,.22,{tx:tenth(p.x),ty:tenth(p.y)});
+  } else if(p.kit===1) {
+    for(const q of g.players) if(q.hp && q.team===p.team && dist(q,p)<=175) q.hp=Math.min(100,q.hp+46);
+    fx(g,'heal',p,p.team,.5,{r:175});
+  } else if(p.kit===2) {
+    p.guard=1.6;
+    fx(g,'shield',p,p.team,.3);
+  } else {
+    fx(g,'burst',p,p.team,.36,{r:205});
+    for(const q of g.players) {
+      if(q.team===p.team || !q.hp || q.guard>0 || q.protect>0) continue;
+      const d=dist(p,q);
+      if(d>205 || !clear(g.walls,p,q,0)) continue;
+      damage(g,q,p,38);
+      if(q.hp && d>.001) dash(g,q,(q.x-p.x)/d,(q.y-p.y)/d,126-d*.24);
+    }
+  }
+}
+function shoot(g,p) {
+  const k=KITS[p.kit];
+  p.delay=k.interval;
+  p.recoil=1;
+  p.protect=0;
+  if(--p.ammo===0) p.reload=k.reload;
+  for(let i=0;i<k.count;i++){
+    const offset=k.count===1?2*rng(g)-1:(i/(k.count-1))*2-1;
+    const a=p.a+offset*k.spread;
+    g.shots.push({id:++g.serial,owner:p.id,team:p.team,kit:p.kit,x:p.x,y:p.y,a,
+      dx:Math.cos(a),dy:Math.sin(a),left:k.range,newborn:true});
+  }
+}
+function advanceShots(g,dt) {
+  let n=0;
+  for(const s of g.shots) {
+    const k=KITS[s.kit], d=Math.min(s.left,k.speed*dt+(s.newborn?25:0));
+    s.newborn=false;
+    let hit=firstWall(g.walls,s.x,s.y,s.dx*d,s.dy*d,k.radius)*d;
+    let target=null;
+    // Sweep the whole segment. Fast rail shots must not skip a small figure.
+    for(const q of g.players) {
+      if(q.team===s.team || q.hp<=0) continue;
+      const dx=q.x-s.x,dy=q.y-s.y,forward=dx*s.dx+dy*s.dy;
+      if(forward<0 || forward>d+R+k.radius) continue;
+      const side=dx*s.dy-dy*s.dx, rr=(R+k.radius)**2-side*side;
+      if(rr<0) continue;
+      const contact=Math.max(0,forward-Math.sqrt(rr));
+      if(contact<=d && contact<hit){ hit=contact; target=q; }
+    }
+    const traveled=Math.min(hit,d);
+    s.x+=s.dx*traveled;
+    s.y+=s.dy*traveled;
+    s.left-=traveled;
+    if(s.x<0 || s.y<0 || s.x>W || s.y>H) continue;
+    if(!target && hit>d && s.left>.01) {
+      g.shots[n++]=s;
+      continue;
+    }
+    const owner=g.players[s.owner];
+    if(s.kit===3) {
+      fx(g,'splash',s,s.team,.3,{r:85});
+      for(const q of g.players) if(q.hp && q.team!==s.team) {
+        const r=dist(q,s);
+        if(q===target || (r<=85 && clear(g.walls,s,q,0))) damage(g,q,owner,q===target?k.damage:Math.round(48-r*.35));
+      }
+    } else if(target) {
+      if(target.guard>0 || target.protect>0) fx(g,'spark',s,s.team,.14);
+      else damage(g,target,owner,k.damage);
+    } else if(hit<=d) fx(g,'spark',s,s.team,.14);
+  }
+  g.shots.length=n;
+}
+
+function closest(g,p,visibleOnly,hard=false) {
+  let best=null, bestValue=Infinity;
+  const k=KITS[p.kit];
+  for(const q of g.players) {
+    if(!q.hp || q.team===p.team) continue;
+    const d=dist(q,p);
+    let v=d+(q.protect>0||q.guard>0?140:0);
+    if(hard) v+=q.hp*1.2;
+    if(v>=bestValue || (visibleOnly && (d>k.range+R || !clear(g.walls,p,q,k.radius)))) continue;
+    best=q;
+    bestValue=v;
+  }
+  return best;
+}
+function lead(g,p,q,amount) {
+  const k=KITS[p.kit], t=Math.min(.65,Math.max(0,dist(p,q)-30)/k.speed)*amount;
+  const dx=q.x-p.x,dy=q.y-p.y,x=dx+q.vx*t,y=dy+q.vy*t;
+  if(firstWall(g.walls,p.x,p.y,x,y,k.radius)<1) return Math.atan2(dy,dx);
+  return Math.atan2(y,x);
+}
+
+function botInput(g,p,dt) {
+  const level=g.opts.level, expert=level===2, k=KITS[p.kit];
+  const ai=p.ai ||= {think:0,focused:0,enemy:null,side:p.id%3===0?-1:1,turn:g.t+.5,go:null,aimError:0};
+  ai.think-=dt;
+  if(ai.think<=0) {
+    ai.think=[.36,.22,.14][level]*(.86+.28*rng(g));
+    if(g.t>ai.turn){
+      ai.turn=g.t+.47+rng(g)*.65;
+      ai.side*=-1;
+    }
+    const q=closest(g,p,true,expert);
+    if(q!==ai.enemy) ai.focused=0;
+    ai.enemy=q;
+    ai.aimError=(rng(g)*2-1)*[.26,.115,.038][level];
+    ai.shoot=rng(g)<[.66,.9,.98][level];
+    const enemy=q || closest(g,p,false);
+    let goal=null;
+    const distance=q?dist(q,p):Infinity;
+    if(g.zone) {
+      const post=[0,-57,57][p.id>>1];
+      goal={x:CX+(p.team?29:-29),y:CY+post};
+      if(!openPoint(g.walls,goal.x,goal.y,R)) goal=g.zone;
+      if(dist(p,g.zone)<ZONE-9 && q) goal=null;
+    } else if(!q || distance>k.ideal+78) {
+      goal=enemy;
+    }
+    ai.go=goal ? nextPoint(g,p,goal) : null;
+    ai.skill=false;
+    if(p.cd===0 && rng(g)<[.26,.6,1][level]){
+      if(p.kit===0) ai.skill=!!q && (distance>k.ideal+140 || p.hp<55);
+      if(p.kit===1) ai.skill=g.players.some(a=>a.team===p.team && a.hp>0 && a.hp<=60 && dist(p,a)<170);
+      if(p.kit===2) ai.skill=!!q && p.protect<=0 && (p.hp<78 || distance<300 || expert);
+      if(p.kit===3) ai.skill=!!q && distance<200;
+    }
+  }
+  const q=ai.enemy?.hp?ai.enemy:null;
+  let x=0,y=0,a=p.a,fire=false;
+  if(q) {
+    ai.focused+=dt;
+    a=lead(g,p,q,[.14,.57,.94][level])+ai.aimError;
+    fire=ai.shoot && ai.focused>=[.44,.24,.12][level] && clear(g.walls,p,q,k.radius);
+  }
+  let maxPace=[.75,.88,1][level];
+  if(ai.go) {
+    x=ai.go.x-p.x;
+    y=ai.go.y-p.y;
+    const d=length(x,y);
+    // Land exactly on a corner before turning. Stopping even a few units
+    // early can leave the next edge hidden behind the inflated obstacle.
+    if(d<.1) {
+      x=y=0;
+    } else {
+      if(d<=208*dt*maxPace) {
+        maxPace=d/(208*dt);
+        ai.think=0;
+      }
+      x/=d; y/=d;
+      if(!q) a=Math.atan2(y,x);
+    }
+  } else if(q) {
+    const d=Math.max(1,dist(p,q)), dx=(q.x-p.x)/d, dy=(q.y-p.y)/d;
+    const approach=clamp((d-k.ideal)/70,-1,1)-(expert && (p.reload>0||p.hp<25)?.75:0);
+    const strafe=ai.side*[.3,.65,.95][level];
+    x=dx*approach-dy*strafe;
+    y=dy*approach+dx*strafe;
+    if(expert) {
+      for(const s of g.shots) if(s.team!==p.team) {
+        const rx=p.x-s.x,ry=p.y-s.y,forward=rx*s.dx+ry*s.dy,side=-rx*s.dy+ry*s.dx;
+        if(forward>35 && forward<170 && Math.abs(side)<35) {
+          x=-s.dy*Math.sign(side || ai.side);
+          y=s.dx*Math.sign(side || ai.side);
+          break;
+        }
+      }
+    }
+  }
+  const scale=maxPace/Math.max(1,length(x,y));
+  const skill=ai.skill;
+  ai.skill=false;
+  return {x:x*scale,y:y*scale,a,fire,skill};
+}
+
+function tickPlayer(g,p,input,dt) {
+  p.cd=Math.max(0,p.cd-dt);
+  if(p.respawn>0) {
+    p.respawn=Math.max(0,p.respawn-dt);
+    if(p.respawn===0){
+      spawn(p);
+      fx(g,'spawn',p,p.team,.45);
+    }
+    return;
+  }
+  const k=KITS[p.kit];
+  p.guard=Math.max(0,p.guard-dt);
+  p.protect=Math.max(0,p.protect-dt);
+  p.delay=Math.max(0,p.delay-dt);
+  p.recoil=Math.max(0,p.recoil-dt/.14);
+  p.hurt=Math.max(0,p.hurt-dt);
+  if(p.hurt===0 && p.hp<100){
+    p.regen+=dt*7;
+    p.hp=Math.min(100,p.hp+Math.floor(p.regen));
+    p.regen%=1;
+  }
+  if(p.reload>0) {
+    p.reload=Math.max(0,p.reload-dt);
+    if(!p.reload) p.ammo=k.mag;
+  }
+  const cmd=p.bot?botInput(g,p,dt):input || {};
+  const ix=Number.isFinite(cmd.x)?clamp(cmd.x,-1,1):0, iy=Number.isFinite(cmd.y)?clamp(cmd.y,-1,1):0;
+  const l=Math.max(1,length(ix,iy)), x=ix/l, y=iy/l;
+  const oldX=p.x,oldY=p.y;
+  slide(g,p,x*208*dt,y*208*dt);
+  p.vx=(p.x-oldX)/dt;
+  p.vy=(p.y-oldY)/dt;
+  if(Number.isFinite(cmd.a)) p.a=cmd.a%(2*PI);
+  else {
+    const target=closest(g,p,true);
+    if(target) p.a=lead(g,p,target,.85);
+    else if(x || y) p.a=Math.atan2(y,x);
+  }
+  if(cmd.skill) useSkill(g,p,x,y);
+  if(cmd.fire && !p.reload && p.ammo && p.delay<1e-7) shoot(g,p);
+}
+
+function separate(g) {
+  for(const p of g.players) if(p.hp) for(let i=0;i<p.id;i++) {
+    const q=g.players[i];
+    if(!q.hp) continue;
+    const dx=p.x-q.x,dy=p.y-q.y,d=length(dx,dy);
+    if(d>=R*2) continue;
+    const force=(R*2-d)*.29;
+    const x=d?dx*force/d:force,y=d?dy*force/d:0;
+    slide(g,p,x,y);
+    slide(g,q,-x,-y);
+  }
+}
+function score(g,dt) {
+  if(g.zone) {
+    let occupied=0;
+    for(const p of g.players) if(p.hp && dist(p,g.zone)<=ZONE) occupied|=1<<p.team;
+    g.zone.contested=occupied===3;
+    const team=g.zone.team=occupied===1?0:occupied===2?1:-1;
+    if(team>=0) {
+      g.hold[team]+=dt;
+      g.scores[team]=Math.floor(g.hold[team]+1e-7);
+    }
+  }
+  const [blue,pink]=g.scores,goal=MODES[g.opts.mode].goal;
+  if(g.remaining===0 || blue>=goal || pink>=goal) g.winner=blue===pink?-1:blue>pink?0:1;
+}
+
+export function step(game,inputs,dt=1/30) {
+  if(game.winner!==null || !Number.isFinite(dt) || dt<=0) return;
+  dt=Math.min(dt,.1);
+  game.t+=dt;
+  if(ROUND-game.t<1e-7) game.t=ROUND;
+  game.remaining=ROUND-game.t;
+  game.effects=game.effects.filter(e=>(e.age+=dt)<e.life);
+  // Alternate the priority of simultaneous player actions.
+  const first=Math.round(game.t/dt)%6;
+  for(let i=0;i<6;i++) {
+    const p=game.players[(first+i)%6];
+    tickPlayer(game,p,inputs?.[p.id],dt);
+  }
+  separate(game);
+  advanceShots(game,dt);
+  score(game,dt);
+}
+
+export function snapshot(g) {
+  return {
+    t:timer(g.t),remaining:timer(g.remaining),winner:g.winner,scores:g.scores.slice(),
+    players:g.players.map(p=>({
+      id:p.id,team:p.team,name:p.name,bot:p.bot,hero:p.hero,kit:p.kit,
+      x:tenth(p.x),y:tenth(p.y),vx:Math.round(p.vx),vy:Math.round(p.vy),a:angle(p.a),
+      hp:p.hp,respawn:timer(p.respawn),shield:timer(Math.max(p.protect,p.guard)),cd:timer(p.cd),
+      kills:p.kills,deaths:p.deaths,ammo:p.ammo,maxAmmo:KITS[p.kit].mag,reload:timer(p.reload),recoil:timer(p.recoil),
+    })),
+    shots:g.shots.map(s=>({id:s.id,x:tenth(s.x),y:tenth(s.y),a:angle(s.a),team:s.team,kit:s.kit,owner:s.owner})),
+    effects:g.effects.map(e=>({...e,age:timer(e.age)})),
+    zone:g.zone && {...g.zone}
+  };
+}

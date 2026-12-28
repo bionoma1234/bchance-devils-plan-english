@@ -95,3 +95,65 @@ try{
 }finally{
  host.close();guest.close();
 }
+
+// Keep smoke clients in a disposable private room. They must never enter the
+// public matchmaking queue or share any player-supplied images.
+async function verifyPocket(site) {
+  const { on } = await import('node:events');
+  const page = await withTimeout(fetch(site + '/pocket-pals/', {headers:{'cache-control':'no-cache'}}), 20000);
+  assert.equal(page.status, 200, 'Custom-domain Pocket Pals page must load');
+  const html = await page.text();
+  assert.match(html, /<title>Pocket Pals/);
+  assert.match(html, /src="app\.js"/);
+  console.log('LIVE OK ' + site + '/pocket-pals/');
+
+  const sockets = [];
+  function enter(action, name, kit) {
+    const ws = new WebSocket(site.replace(/^http/, 'ws') + '/api/pocket/' + action);
+    sockets.push(ws);
+    const events = on(ws, 'message', { close:['close','error'] });
+    const send = data => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
+    ws.addEventListener('open', () => send({type:'hello', profile:{name,hero:kit,kit}, opts:{map:0,mode:0,level:1}}));
+    async function read(test) {
+      for (;;) {
+        const { value, done } = await events.next();
+        assert.ok(!done, name + ' lost its Pocket Pals connection');
+        const msg = JSON.parse(value[0].data);
+        assert.notEqual(msg.type, 'error', msg.message);
+        if (test(msg)) return msg;
+      }
+    }
+    return { send, wait:test => withTimeout(read(test)) };
+  }
+
+  let controls;
+  try {
+    const a = enter('host', 'Pals A', 0);
+    const lobby = await a.wait(m => m.type === 'lobby');
+    assert.ok(lobby.host && !lobby.quick);
+    assert.match(lobby.code, /^[A-HJ-NP-Z2-9]{6}$/);
+    const b = enter('join/' + lobby.code, 'Pals B', 2);
+    const ready = m => m.type === 'lobby' && m.players.length === 2;
+    const [first, second] = await Promise.all([a.wait(ready), b.wait(ready)]);
+    assert.ok(!second.host && second.code === first.code);
+    assert.deepEqual(first.players, second.players);
+    a.send({type:'start'});
+    const start = m => m.type === 'start';
+    const [left, right] = await Promise.all([a.wait(start), b.wait(start)]);
+    assert.notEqual(left.slot, right.slot);
+    assert.equal(left.snap.players.filter(p => p.bot).length, 4);
+    assert.equal(right.snap.players[right.slot].kit, 2);
+    assert.deepEqual(left.snap, right.snap);
+
+    const before = right.snap.players[right.slot].x;
+    controls = setInterval(() => b.send({type:'input', x:-1, y:0, a:null, fire:false, skill:false}), 50);
+    const seen = await a.wait(m => m.type === 'state' && m.snap.players[right.slot].x < before - 20);
+    const moved = await b.wait(m => m.type === 'state' && m.snap.t === seen.snap.t);
+    assert.deepEqual(seen.snap, moved.snap);
+    console.log('PASS LIVE: Pocket Pals private room, two WebSockets, four bots and synchronized movement');
+  } finally {
+    clearInterval(controls);
+    for (const ws of sockets) ws.close();
+  }
+}
+await verifyPocket('https://games.bchance.co');

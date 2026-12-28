@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#a8efe5">
+<meta name="description" content="Tiny pals. Big desk battles. Play a quick 3v3, challenge friends or turn your own tabletop into a Pocket Pals arena.">
+<meta property="og:image" content="https://games.bchance.co/pocket-pals/cover.webp">
+<title>Pocket Pals · BChance Games</title>
+<link rel="icon" href="star.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="cover.webp" fetchpriority="high">
+<link rel="preload" as="font" type="font/woff" href="nunito.woff" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="home">
+  <div class="art"></div>
+  <div class="specks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <header>
+    <a href="/#games" class="back" aria-label="Back to BChance Games"><i data-icon="left"></i>BChance Games</a>
+    <div class="tools">
+      <button aria-label="How to play" data-act="help" class="round"><i data-icon="help"></i></button>
+      <button aria-label="Sound" data-act="sound" class="round"><i data-icon="sound"></i></button>
+      <button aria-label="Full screen" data-act="full" class="round" hidden><i data-icon="full"></i></button>
+    </div>
+  </header>
+  <div class="titles">
+    <h1><img src="logo.svg" alt="Pocket Pals"></h1>
+    <div class="tag">3v3 Tabletop Battles</div>
+  </div>
+  <div class="playgroup">
+    <button class="big gold" data-act="quick"><i data-icon="play"></i>Quick Play</button>
+    <div class="row">
+      <button class="big aqua" data-act="rooms"><i data-icon="friends"></i>Friends</button>
+      <button class="big lilac" data-act="bots"><i data-icon="bot"></i>Vs Bots</button>
+    </div>
+  </div>
+  <button hidden class="live" data-act="stopcamera">Freeze camera</button>
+  <div class="dock">
+    <button data-act="gear" class="choice" aria-label="Choose pal, name and weapon">
+      <canvas width="144" height="144" id="avatar"></canvas><span><small id="palTitle">Mochi</small><b id="gunTitle">Bubble SMG</b></span><i data-icon="edit"></i>
+    </button>
+    <button data-act="arenas" class="choice" aria-label="Choose arena, game mode or Live Capture">
+      <canvas id="thumbnail" width="200" height="120"></canvas><span><small id="modeTitle">Team Pop</small><b id="mapTitle">Study Hall</b></span><i data-icon="swap"></i>
+    </button>
+  </div>
+</main>
+<section id="battle" aria-label="Battle" hidden>
+  <canvas id="desk"></canvas>
+  <div id="score"><span id="blue"></span><strong id="clock"></strong><span id="pink"></span></div>
+  <div id="goal"></div>
+  <button id="pause" class="round" aria-label="Match menu" data-act="pause"><i data-icon="pause"></i></button>
+  <canvas id="radar" width="220" height="132" hidden></canvas>
+  <div id="status"><strong id="health"></strong><span id="ammo"></span></div>
+  <div id="directions">WASD to move　 ·　 Click to shoot　 ·　 Space for skill</div>
+  <div id="joysticks"><div id="move" class="stick"><i data-icon="move"></i><b></b></div><div id="shoot" class="stick"><i data-icon="aim"></i><b></b></div></div>
+  <button id="skill"><i id="skillIcon"></i><span id="skillText"></span></button>
+  <div id="notice" hidden></div>
+  <div id="hurt" hidden></div>
+</section>
+<dialog id="panel" aria-labelledby="panelTitle"></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>Turn on JavaScript to play Pocket Pals.</noscript>
+</body></html>

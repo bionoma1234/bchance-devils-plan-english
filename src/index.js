@@ -27,6 +27,10 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/health') return json({ ok: true, service: 'Devil’s Plan English Multiplayer' });
+    if (url.pathname.startsWith('/api/pocket/')) {
+      const { routePocket } = await import('./pocket.js');
+      return routePocket(request, env);
+    }
 
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       let data;
@@ -67,6 +71,10 @@ export default {
 export class GameRoom extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/pocket/')) {
+      const { attachPocket } = await import('./pocket.js');
+      return attachPocket(this, request);
+    }
     if (url.pathname === '/init' && request.method === 'POST') {
       const existing = await this.ctx.storage.get('meta');
       if (existing && existing.expiresAt > Date.now()) return json({ error: 'Room code in use.' }, 409);
