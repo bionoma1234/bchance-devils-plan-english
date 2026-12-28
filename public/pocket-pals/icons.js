@@ -1,4 +1,9 @@
 const paths={
+ Smoke:'<path d="M6 10h12v11H6Zm3-3h6M6 6Q1 4 7 2m6 2q4-4 6 1t3 1M6 15h12"/>',
+ Frag:'<rect x="5" y="8" width="14" height="14" rx="6"/><path d="M10 8V3h6l5 6M4 15h16M12 9v12"/><circle cx="7" cy="5" r="3"/>',
+ Recon:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5"/><path d="M12 12l8-8M7 17h.1"/>',
+ Mine:'<path d="M2 17l4-5h12l4 5v3H2zM10 12V8h4v4M5 8 2 5M12 4V2M19 8l3-3"/>',
+ wheel:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M5 5l5 5m4 4 5 5M5 19l5-5m4-4 5-5"/>',
  play:'<path fill="currentColor" d="M6 4.5C6 3 7.4 2.4 8.6 3l12 7.5q1.7 1.5 0 3L8.6 21Q6 22.5 6 19.5Z"/>',
  friends:'<circle cx="9" cy="8" r="4"/><path d="M2 20v-1a7 6 0 0 1 14 0v1M16 4.5a3.7 3.7 0 0 1 0 7M18 14q4 1 4 6"/>',
  bot:'<rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 7V3M11 3h2M1 12v3M23 12v3M9 12v2M15 12v2"/>',
@@ -23,3 +28,13 @@ const paths={
  check:'<path d="M4 12l5.5 5.5 11-11" stroke-width="3.4"/>'
 };
 export const icon=id=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[id]+'</svg>';
+
+export function gunIcon(kit){
+ const shapes=[
+ 'M0 7H8V4H36V6H55V8H65V12H48V14H35L39 23H31L28 14H19L16 23H9L12 14H7L0 17Z',
+ 'M0 8H20V5H62V8H31V10H58V14H33V16H26L20 13L14 15L1 21Z',
+ 'M0 8H12V5H21V4H16V1H36V4H29V5H41V8H58V6H67V11H56V10H42V12H29V17H23V12H18L15 20H9L11 12L0 17Z',
+ 'M0 7H10V4H21V2H36V4H44V7H51V4H63V17H51V14H43V18H27V15H19L16 23H8L11 14H0Z'
+ ];
+ return '<svg viewBox="0 0 68 24" aria-hidden="true"><path fill="currentColor" d="'+shapes[kit]+'"/></svg>';
+}

@@ -1,9 +1,10 @@
-// Pocket Pals uses short-lived rooms. All game state and sockets are kept together
+// Pocket Ops uses short-lived rooms. All game state and sockets are kept together
 // in a single GameRoom object per match. No photos, sessions or stats are stored.
 import { cleanOptions, createGame, setPlayer, snapshot, step } from '../public/pocket-pals/sim.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const BASE = 'https://room.internal/pocket/';
+const NAMESPACE = 'pocket:v2:';
 const WAIT = 10000, LOBBY_TTL = 5 * 60000, COUNTDOWN = 3000, TICK = 1000 / 30;
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => ALPHABET[b % 32]).join('');
 const httpError = (status, text) => new Response(text, { status });
@@ -33,12 +34,12 @@ export async function routePocket(request, env) {
     return httpError(426, 'WebSocket upgrade required.');
   }
   const path = url.pathname.slice('/api/pocket/'.length);
-  const room = (id, action) => env.ROOMS.getByName('pocket:v1:' + id).fetch(new Request(BASE + action, request));
+  const room = (id, action) => env.ROOMS.getByName(NAMESPACE + id).fetch(new Request(BASE + action, request));
 
   if (path === 'quick') {
     const map = url.searchParams.get('map') || '0', mode = url.searchParams.get('mode') || '0';
     if (!/^[0-3]$/.test(map) || !/^[01]$/.test(mode)) return httpError(400, 'Choose a valid map and mode.');
-    const pool = env.ROOMS.getByName('pocket:v1:pool:' + map + ':' + mode);
+    const pool = env.ROOMS.getByName(NAMESPACE + 'pool:' + map + ':' + mode);
     let stale = '';
     for (let attempt = 0; attempt < 3; attempt++) {
       const code = await (await pool.fetch(BASE + 'queue?stale=' + stale)).text();
@@ -65,7 +66,7 @@ export async function routePocket(request, env) {
 }
 
 // Only the Worker can call these internal routes. No legacy six-letter room ID
-// can collide with a prefixed Pocket Pals object name.
+// can collide with a prefixed Pocket Ops object name.
 export function attachPocket(object, request) {
   const url = new URL(request.url);
   const [, , action, code, map, mode] = url.pathname.split('/');
@@ -104,15 +105,24 @@ function options(raw, queue) {
 function profile(raw) {
   const text = typeof raw?.name === 'string' ? raw.name : '';
   const name = Array.from(text.replace(/[<>&"'\p{Cc}\p{Cf}]/gu, '').replace(/\s+/g,' ').trim()).slice(0,16).join('');
-  return { name:name || 'Pal', hero:index(raw?.hero,3), kit:index(raw?.kit,3) };
+  const kit = index(raw?.kit,3);
+  return { name:name || 'Agent', hero:index(raw?.hero,3), kit, gear:index(raw?.gear,3,kit) };
 }
 
 function input(raw, previous) {
   const axis = v => Number.isFinite(v) ? Math.max(-1, Math.min(1,v)) : 0;
   const x = axis(raw.x), y = axis(raw.y), size = Math.max(1, Math.hypot(x,y));
+  // A release or movement packet may overtake a simulation tick. Preserve
+  // the first throw's aim and equipment until that tick consumes the pulse.
+  const aim = Number.isFinite(raw.a) ? raw.a % (2*Math.PI) : null;
+  const gear = previous?.gear ? previous : raw.gear === true ? raw : null;
   return {
-    x:x/size, y:y/size, a:Number.isFinite(raw.a) ? raw.a % (2*Math.PI) : null,
+    x:x/size, y:y/size, a:previous?.gear ? previous.a : aim, aim,
     fire:raw.fire === true, skill:raw.skill === true || previous?.skill === true,
+    reload:raw.reload === true || previous?.reload === true,
+    switch:raw.switch === true || previous?.switch === true,
+    gear:!!gear, gearIndex:index(gear?.gearIndex,3,null),
+    distance:Number.isFinite(gear?.distance) ? Math.max(0, Math.min(410,gear.distance)) : null,
   };
 }
 
@@ -272,7 +282,11 @@ class Arena {
     const previous = this.ticks;
     while (this.ticks < Math.min(previous + 5, target) && this.game.winner === null) {
       step(this.game, this.inputs, 1/30);
-      for (const v of this.inputs) if (v) v.skill = false;
+      for (const v of this.inputs) if (v) {
+        v.skill = v.switch = v.gear = v.reload = false;
+        v.gearIndex = v.distance = null;
+        v.a = v.aim;
+      }
       this.ticks++;
     }
     const done = this.game.winner !== null;

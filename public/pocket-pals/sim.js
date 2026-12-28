@@ -3,42 +3,48 @@
 export const W = 1200, H = 720, R = 22;
 const CX = W/2, CY = H/2, ZONE = 112, ROUND = 90, PI = Math.PI;
 export const HEROES = [
-  { name:'Mochi', animal:'Bunny', color:'#ffa4bc' },
-  { name:'Miso', animal:'Cat', color:'#ffba65' },
-  { name:'Kiwi', animal:'Frog', color:'#8ce3bb' },
-  { name:'Choco', animal:'Bear', color:'#c88d61' },
+  { name:'Viper', color:'#32e0ec' },
+  { name:'Kestrel', color:'#ff8a3e' },
+  { name:'Tank', color:'#d9bb82' },
+  { name:'Specter', color:'#b69aff' },
+];
+export const GEAR = [
+  { name:'Smoke', desc:'Break sight lines for 4s.', cd:10, color:'#acbfc7' },
+  { name:'Frag', desc:'Throw a grenade with a 1.15s fuse.', cd:8, color:'#ff965c' },
+  { name:'Recon', desc:'Reveal enemies through smoke for 4s.', cd:14, color:'#37e8f4' },
+  { name:'Mine', desc:'Plant a proximity mine at your feet.', cd:11, color:'#ccff4e' },
 ];
 export const KITS = [
-  { name:'Pop Star', gun:'Bubble SMG', skill:'Dash', desc:'Spray bubbles and dash out of danger.', color:'#66ceff',
+  { name:'Assault', gun:'Vector SMG', skill:'Dash', desc:'Sustain fire and dash between cover.', color:'#37e8f4',
     cd:3.6, reload:1.15, mag:18, interval:.133, damage:12, speed:810, range:660, radius:7, spread:.048, count:1, ideal:230 },
-  { name:'Sweet Tooth', gun:'Candy Scatter', skill:'Heal', desc:'Scatter candy up close. Heal nearby pals.', color:'#ff8fae',
+  { name:'Breacher', gun:'Breach 12', skill:'Heal', desc:'Clear tight spaces. Heal nearby allies.', color:'#ff965c',
     cd:7, reload:1.35, mag:6, interval:.6, damage:12, speed:750, range:400, radius:6, spread:.28, count:7, ideal:92 },
-  { name:'Sharp Shot', gun:'Star Rail', skill:'Shield', desc:'Snipe from afar. Block hits for 1.6s.', color:'#ab92ed',
+  { name:'Marksman', gun:'Rail M7', skill:'Shield', desc:'Pick off targets at range. Block hits for 1.6s.', color:'#b69aff',
     cd:7.5, reload:1.65, mag:4, interval:.9, damage:54, speed:1450, range:1160, radius:6, spread:0, count:1, ideal:420 },
-  { name:'Fizz Kid', gun:'Soda Mortar', skill:'Burst', desc:'Splash on impact. Push rivals away.', color:'#ffbc50',
+  { name:'Demolition', gun:'Arc Launcher', skill:'Burst', desc:'Deal splash damage and repel enemies.', color:'#ccff4e',
     cd:6, reload:1.4, mag:6, interval:.7, damage:44, speed:570, range:690, radius:10, spread:0, count:1, ideal:240 },
 ];
 export const MODES = [
-  { name:'Team Pop', desc:'First team to 12 KOs wins.', goal:12 },
-  { name:'Hold the Star', desc:'Keep rivals off the star for 30 seconds.', goal:30 },
+  { name:'Elimination', desc:'First squad to 12 eliminations wins.', goal:12 },
+  { name:'Hardpoint', desc:'Hold the point uncontested for 30 seconds.', goal:30 },
 ];
 const rects = rows => rows.map(([x,y,w,h])=>({x,y,w,h}));
 export const MAPS = [
-  { name:'Study Hall', walls:rects([
+  { name:'Workstation', walls:rects([
     [224,160,120,138],[259,460,172,100],[460,68,182,106],[416,309,54,131],
     [856,422,120,138],[769,160,172,100],[558,546,182,106],[730,280,54,131]
   ]) },
-  { name:'Snack Break', walls:rects([
+  { name:'The Bench', walls:rects([
     [241,298,126,124],[328,104,112,112],[328,504,112,112],[542,148,116,90],
     [833,298,126,124],[760,104,112,112],[760,504,112,112],[542,482,116,90]
   ]) },
-  { name:'Key Garden', walls:rects([
+  { name:'Key Terminal', walls:rects([
     [202,152,260,85],[226,416,88,98],[386,342,80,184],[553,64,94,102],
     [738,483,260,85],[886,206,88,98],[734,194,80,184],[553,554,94,102]
   ]) },
   { name:'Live Capture', walls:[] },
 ];
-const BOT_NAMES = ['Boba','Sesame','Yuzu','Peach','Tofu','Maple'];
+const BOT_NAMES = ['Rook','Cross','Ghost','Atlas','Bolt','Iris'];
 const BOT_KITS = [[0,1,2],[1,3,0],[3,2,1],[2,0,3]];
 const clamp = (v,lo,hi) => Math.max(lo,Math.min(v,hi));
 const valid = (n,max,fallback=0) => Number.isInteger(n) && n>=0 && n<=max ? n : fallback;
@@ -133,7 +139,7 @@ function cleanWalls(input,mode) {
     if(mode && length(CX-clamp(CX,x,x2),CY-clamp(CY,y,y2))<86) continue;
     walls.push({x,y,w:x2-x,h:y2-y});
   }
-  // Reject a barrier that seals off a team or the star, not the whole course.
+  // Reject a barrier that seals off a team or the point, not the whole course.
   const validMap=boxes=>{
     const {lengths}=buildNav(boxes);
     return Number.isFinite(lengths[1]) && (!mode || Number.isFinite(lengths[2]));
@@ -151,7 +157,7 @@ export function cleanOptions(options) {
 function spawn(p) {
   const k=KITS[p.kit];
   Object.assign(p, {
-    x:p.team?W-80:80, y:[CY,171,549][p.id>>1], a:p.team?PI:0,
+    x:p.team?W-80:80, y:[CY,171,549][p.unit>>1], a:p.team?PI:0,
     hp:100, respawn:0, protect:1.5, guard:0, ammo:k.mag, reload:0, recoil:0, delay:0,
     vx:0, vy:0, hurt:0, regen:0, ai:null,
   });
@@ -167,7 +173,9 @@ export function setPlayer(game,slot,profile) {
     return;
   }
   const kit=bot?BOT_KITS[game.opts.map][slot>>1]:valid(profile.kit,3);
-  const p={id:slot,team:slot%2,name:playerName,bot,hero:bot?(slot+1)%4:valid(profile.hero,3),kit,cd:0,kills:0,deaths:0};
+  const p={id:slot,unit:slot,team:slot%2,name:playerName,bot,
+    hero:bot?[0,3,1,2,3,0][slot]:valid(profile.hero,3),kit,gear:valid(profile?.gear,3,kit),
+    cd:0,gearCd:0,switchCd:0,switchCursor:slot,kills:0,deaths:0};
   game.players[slot]=p;
   spawn(p);
 }
@@ -177,7 +185,7 @@ export function createGame(options) {
   const walls=opts.map===3 ? opts.walls : MAPS[opts.map].walls;
   const game={
     t:0, remaining:ROUND, winner:null, opts, walls, nav:buildNav(walls), scores:[0,0], hold:[0,0],
-    players:[], shots:[], effects:[], serial:0, seed:0x921f3751,
+    players:[], shots:[], effects:[], devices:[], recon:[0,0], serial:0, seed:0x921f3751,
     zone:opts.mode ? {x:CX,y:CY,r:ZONE,team:-1,contested:false} : null
   };
   for(let i=0;i<6;i++) setPlayer(game,i,null);
@@ -186,6 +194,103 @@ export function createGame(options) {
 
 function fx(g,type,at,team,life,extra) {
   g.effects.push({id:++g.serial,type,x:tenth(at.x),y:tenth(at.y),team,life,age:0,...extra});
+}
+
+// Slots are seats, units are figures. Only move the figure's physical state.
+// In-flight shots and mines continue to credit the seat that deployed them.
+const UNIT_STATE=['unit','hero','kit','gear','x','y','a','vx','vy','hp','respawn','protect','guard',
+  'ammo','reload','recoil','delay','hurt','regen','lastHit','cd','gearCd'];
+function switchUnits(g,inputs,dt,automatic) {
+  if(!automatic) for(const p of g.players) p.switchCd=Math.max(0,p.switchCd-dt);
+  for(const p of g.players) {
+    if(p.bot || p.switchCd>1e-6) continue;
+    if(automatic ? p.hp>0 || p.respawn>1.600001 : !p.hp || !inputs?.[p.id]?.switch) continue;
+    for(let i=1;i<=3;i++) {
+      const q=g.players[(p.switchCursor+2*i)%6];
+      if(q.team!==p.team || !q.bot || !q.hp || q.switchCd>1e-6) continue;
+      for(const key of UNIT_STATE) [p[key],q[key]]=[q[key],p[key]];
+      p.ai=q.ai=null;
+      p.switchCursor=q.id;
+      p.switchCd=q.switchCd=1;
+      for(const enemy of g.players) if(enemy.ai && [p,q].includes(enemy.ai.enemy)) enemy.ai=null;
+      fx(g,'switch',p,p.team,.5,{slot:p.id,from:q.id,auto:automatic});
+      break;
+    }
+  }
+}
+
+// Used by both targeting and presentation. Smoke blocks acquisition but
+// not rounds fired manually. Near contact and a team pulse defeat concealment.
+export function canSee(state,observerSlot,targetSlot) {
+  const p=state.players[observerSlot], q=state.players[targetSlot];
+  if(!p || !q) return false;
+  if(p.team===q.team || state.recon?.[p.team]>0) return true;
+  const dx=q.x-p.x,dy=q.y-p.y,d2=dx*dx+dy*dy;
+  if(d2<=76*76) return true;
+  for(const d of state.devices || []) if(d.type==='smoke'){
+    const t=clamp(((d.x-p.x)*dx+(d.y-p.y)*dy)/d2,0,1);
+    if((p.x+dx*t-d.x)**2+(p.y+dy*t-d.y)**2<=d.r*d.r) return false;
+  }
+  return true;
+}
+
+// The throw preview and the simulation use exactly the same obstacle sweep.
+export function gearTarget(opts,p,gearIndex,a,distance) {
+  if(gearIndex===3 || gearIndex===2) return {x:p.x,y:p.y,r:gearIndex===3?72:700};
+  const walls=opts.map===3 ? opts.walls || [] : MAPS[opts.map].walls;
+  const range=Number.isFinite(distance)?clamp(distance,0,410):gearIndex===0?150:270;
+  const heading=Number.isFinite(a)?a:p.a;
+  const dx=clamp(p.x+Math.cos(heading)*range,6,W-6)-p.x;
+  const dy=clamp(p.y+Math.sin(heading)*range,6,H-6)-p.y;
+  const t=clamp(firstWall(walls,p.x,p.y,dx,dy,6)-.002,0,1);
+  return {x:p.x+t*dx,y:p.y+t*dy,r:gearIndex===0?102:125};
+}
+
+function deploy(g,p,cmd,target) {
+  if(p.gearCd>1e-6) return;
+  const index=p.gear=valid(cmd.gearIndex,3,p.gear);
+  p.gearCd=GEAR[index].cd;
+  if(index===2) {
+    g.recon[p.team]=4;
+    fx(g,'recon',p,p.team,.7,{r:700});
+    return;
+  }
+  const range=Number.isFinite(cmd.distance)?cmd.distance:target?dist(p,target)*(index===0?.5:1):undefined;
+  const {x,y,r}=gearTarget(g.opts,p,index,p.a,range);
+  const device={id:++g.serial,owner:p.id,team:p.team,x,y,r,age:0};
+  if(index===0) {
+    g.devices.push({...device,type:'smoke',life:4});
+  } else if(index===1) {
+    g.devices.push({...device,type:'frag',life:1.15,x:p.x,y:p.y,ox:p.x,oy:p.y,tx:x,ty:y});
+    p.protect=0;
+  } else {
+    g.devices.push({...device,type:'mine',life:18});
+  }
+}
+
+function advanceDevices(g,dt) {
+  let n=0;
+  for(const d of g.devices) {
+    d.age+=dt;
+    let detonate=false;
+    if(d.type==='frag') {
+      const f=Math.min(1,d.age/.38);
+      d.x=d.ox+(d.tx-d.ox)*f;
+      d.y=d.oy+(d.ty-d.oy)*f;
+      detonate=d.age+1e-6>=d.life;
+    } else if(d.type==='mine' && d.age>=.65) {
+      detonate=g.players.some(q=>q.hp && q.team!==d.team && dist(d,q)<=d.r && clear(g.walls,d,q,0));
+    }
+    if(detonate) {
+      fx(g,'blast',d,d.team,.4,{r:125});
+      for(const q of g.players) if(q.hp && q.team!==d.team) {
+        const r=dist(d,q);
+        if(r<=125 && clear(g.walls,d,q,0)) damage(g,q,g.players[d.owner],Math.round(95-.48*r));
+      }
+    } else if(d.age+1e-6<d.life) g.devices[n++]=d;
+  }
+  g.devices.length=n;
+  for(const t of [0,1]) g.recon[t]=Math.max(0,g.recon[t]-dt);
 }
 function slide(g,p,dx,dy) {
   // Axis-separated so sliding along an edge works with a diagonal thumbstick.
@@ -305,7 +410,7 @@ function closest(g,p,visibleOnly,hard=false) {
   let best=null, bestValue=Infinity;
   const k=KITS[p.kit];
   for(const q of g.players) {
-    if(!q.hp || q.team===p.team) continue;
+    if(!q.hp || q.team===p.team || !canSee(g,p.id,q.id)) continue;
     const d=dist(q,p);
     let v=d+(q.protect>0||q.guard>0?140:0);
     if(hard) v+=q.hp*1.2;
@@ -346,7 +451,10 @@ function botInput(g,p,dt) {
       if(!openPoint(g.walls,goal.x,goal.y,R)) goal=g.zone;
       if(dist(p,g.zone)<ZONE-9 && q) goal=null;
     } else if(!q || distance>k.ideal+78) {
-      goal=enemy;
+      // If smoke cuts acquisition, search the last known position instead
+      // of chasing the other player's exact hidden coordinates.
+      if(enemy) ai.lastSeen={x:enemy.x,y:enemy.y};
+      goal=ai.lastSeen;
     }
     ai.go=goal ? nextPoint(g,p,goal) : null;
     ai.skill=false;
@@ -356,8 +464,15 @@ function botInput(g,p,dt) {
       if(p.kit===2) ai.skill=!!q && p.protect<=0 && (p.hp<78 || distance<300 || expert);
       if(p.kit===3) ai.skill=!!q && distance<200;
     }
+    ai.gear=false;
+    if(p.gearCd<=0 && g.t>1.5 && rng(g)<[.17,.48,.85][level]) {
+      if(p.gear===0) ai.gear=!!q && distance>120 && (p.hp<48 || p.reload>.3);
+      if(p.gear===1) ai.gear=!!q && distance<410 && distance>100;
+      if(p.gear===2) ai.gear=!g.recon[p.team] && (g.devices.some(d=>d.type==='smoke') || (q && distance<440));
+      if(p.gear===3) ai.gear=distance<270 || (g.zone && dist(g.zone,p)<ZONE);
+    }
   }
-  const q=ai.enemy?.hp?ai.enemy:null;
+  const q=ai.enemy?.hp && canSee(g,p.id,ai.enemy.id)?ai.enemy:null;
   let x=0,y=0,a=p.a,fire=false;
   if(q) {
     ai.focused+=dt;
@@ -398,14 +513,24 @@ function botInput(g,p,dt) {
       }
     }
   }
+  if(level>0) for(const d of g.devices) {
+    if(d.team===p.team || d.type!=='frag' || d.age<(expert?.4:.64)) continue;
+    if(dist(p,d)<126 && clear(g.walls,p,d,0)) {
+      x=p.x-d.x || ai.side;
+      y=p.y-d.y;
+      maxPace=1;
+      break;
+    }
+  }
   const scale=maxPace/Math.max(1,length(x,y));
-  const skill=ai.skill;
-  ai.skill=false;
-  return {x:x*scale,y:y*scale,a,fire,skill};
+  const skill=ai.skill,gear=ai.gear;
+  ai.skill=ai.gear=false;
+  return {x:x*scale,y:y*scale,a,fire,skill,gear,distance:gear && q?dist(p,q)*(p.gear===0?.5:1):undefined};
 }
 
 function tickPlayer(g,p,input,dt) {
   p.cd=Math.max(0,p.cd-dt);
+  p.gearCd=Math.max(0,p.gearCd-dt);
   if(p.respawn>0) {
     p.respawn=Math.max(0,p.respawn-dt);
     if(p.respawn===0){
@@ -436,12 +561,15 @@ function tickPlayer(g,p,input,dt) {
   slide(g,p,x*208*dt,y*208*dt);
   p.vx=(p.x-oldX)/dt;
   p.vy=(p.y-oldY)/dt;
+  let target=null;
   if(Number.isFinite(cmd.a)) p.a=cmd.a%(2*PI);
   else {
-    const target=closest(g,p,true);
+    target=closest(g,p,true);
     if(target) p.a=lead(g,p,target,.85);
     else if(x || y) p.a=Math.atan2(y,x);
   }
+  if(cmd.reload && !p.reload && p.ammo<k.mag) p.reload=k.reload;
+  if(cmd.gear) deploy(g,p,cmd,target);
   if(cmd.skill) useSkill(g,p,x,y);
   if(cmd.fire && !p.reload && p.ammo && p.delay<1e-7) shoot(g,p);
 }
@@ -480,6 +608,8 @@ export function step(game,inputs,dt=1/30) {
   if(ROUND-game.t<1e-7) game.t=ROUND;
   game.remaining=ROUND-game.t;
   game.effects=game.effects.filter(e=>(e.age+=dt)<e.life);
+  advanceDevices(game,dt);
+  switchUnits(game,inputs,dt,false);
   // Alternate the priority of simultaneous player actions.
   const first=Math.round(game.t/dt)%6;
   for(let i=0;i<6;i++) {
@@ -488,6 +618,7 @@ export function step(game,inputs,dt=1/30) {
   }
   separate(game);
   advanceShots(game,dt);
+  switchUnits(game,inputs,dt,true);
   score(game,dt);
 }
 
@@ -496,12 +627,16 @@ export function snapshot(g) {
     t:timer(g.t),remaining:timer(g.remaining),winner:g.winner,scores:g.scores.slice(),
     players:g.players.map(p=>({
       id:p.id,team:p.team,name:p.name,bot:p.bot,hero:p.hero,kit:p.kit,
+      unit:p.unit,gear:p.gear,gearCd:timer(p.gearCd),switchCd:timer(p.switchCd),
       x:tenth(p.x),y:tenth(p.y),vx:Math.round(p.vx),vy:Math.round(p.vy),a:angle(p.a),
       hp:p.hp,respawn:timer(p.respawn),shield:timer(Math.max(p.protect,p.guard)),cd:timer(p.cd),
       kills:p.kills,deaths:p.deaths,ammo:p.ammo,maxAmmo:KITS[p.kit].mag,reload:timer(p.reload),recoil:timer(p.recoil),
     })),
     shots:g.shots.map(s=>({id:s.id,x:tenth(s.x),y:tenth(s.y),a:angle(s.a),team:s.team,kit:s.kit,owner:s.owner})),
     effects:g.effects.map(e=>({...e,age:timer(e.age)})),
+    devices:g.devices.map(d=>({id:d.id,type:d.type,x:tenth(d.x),y:tenth(d.y),team:d.team,
+      r:d.r,age:timer(d.age),life:d.life,owner:d.owner})),
+    recon:g.recon.map(timer),
     zone:g.zone && {...g.zone}
   };
 }

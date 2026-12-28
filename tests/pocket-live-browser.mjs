@@ -8,12 +8,13 @@ try {
  const url='https://games.bchance.co/pocket-pals/';
  const open=async()=>{
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
-  page.on('pageerror',e=>console.error('Pocket Pals client error',e.message));
-  page.on('console',m=>{if(m.type()==='error')console.log('Pocket Pals browser error',m.text().slice(0,240))});
-  page.on('response',r=>{if(r.status()>=400)console.log('Pocket Pals HTTP',r.status(),new URL(r.url()).pathname)});
-  page.on('websocket',s=>{console.log('Pocket Pals connecting',s.url().split('/').slice(0,6).join('/'));s.on('socketerror',e=>console.log('Pocket Pals socket error',e))});
+  page.on('pageerror',e=>console.error('Pocket Ops client error',e.message));
+  page.on('console',m=>{if(m.type()==='error')console.log('Pocket Ops browser error',m.text().slice(0,240))});
+  page.on('response',r=>{if(r.status()>=400)console.log('Pocket Ops HTTP',r.status(),new URL(r.url()).pathname)});
+  page.on('websocket',s=>{console.log('Pocket Ops connecting',s.url().split('/').slice(0,6).join('/'));s.on('socketerror',e=>console.log('Pocket Ops socket error',e))});
   page.setDefaultTimeout(12000);
   await page.goto(url);
+  assert.match(await page.title(), /^Pocket Ops\b/);
   await page.waitForSelector('[data-act=quick] svg');
   await page.locator('[data-act=rooms]').tap();
   return page;
@@ -30,5 +31,5 @@ try {
  await a.waitForSelector('.team:last-child .seat:not(.open)');
  await a.locator('[data-act=start]').tap();
  await Promise.all([a,b].map(page=>page.waitForFunction(()=>/^1:2/.test(document.getElementById('clock').textContent))));
- console.log('PASS LIVE: Pocket Pals private game in two mobile Chrome contexts');
+ console.log('PASS LIVE: Pocket Ops private game in two mobile Chrome contexts');
 }finally{await browser.close()}

@@ -47,23 +47,28 @@ globalThis.WebSocketPair = class {
   }
 };
 const env = {ROOMS:{getByName(id) {
-  assert.ok(id.startsWith('pocket:'));
+  assert.ok(id.startsWith('pocket:v2:'));
   if (!objects.has(id)) objects.set(id,{});
   return {fetch: async request => attachPocket(objects.get(id), new Request(request))};
 }}};
 const open = (action, headers = {Upgrade:'websocket'}) =>
   routePocket(new Request('https://games.bchance.co/api/pocket/' + action, {headers}), env);
-async function enter(action, name, opts = {}) {
+async function enter(action, name, opts = {}, gear) {
   const result = await open(action);
   assert.equal(result.status,101);
   const ws = result.webSocket;
-  if (!ws.closed) ws.send({type:'hello',profile:{name,hero:3,kit:2},opts});
+  if (!ws.closed) ws.send({type:'hello',profile:{name,hero:3,kit:2,gear},opts});
   return ws;
 }
 const move = {type:'input',x:2,y:0,a:null,fire:false,skill:false};
 
 assert.equal((await open('host',{})).status,426);
 assert.equal((await open('host',{Upgrade:'websocket',Origin:'https://example.org'})).status,403);
+const secure = await routePocket(new Request('wss://games.bchance.co/api/pocket/host',{
+  headers:{Upgrade:'websocket',Origin:'https://games.bchance.co'}
+}),env);
+assert.equal(secure.status,101);
+secure.webSocket.close();
 assert.equal((await open('quick?mode=3')).status,400);
 assert.equal((await open('join/XXXXXX')).webSocket.latest.type,'error');
 const silent = (await open('host')).webSocket;
@@ -102,6 +107,66 @@ guest.close();
 advance(100);
 assert.ok(extra.latest.snap.players[1].bot);
 extra.close();
+assert.equal(timers.size,0);
+
+// Slot 0 has a human ally in 2 and an available bot in 4. Only a bot can
+// trade bodies, and a switch must never move a WebSocket to a different seat.
+const pilot = await enter('host','Pilot',{},0);
+const path = 'join/' + pilot.latest.code;
+const rival = await enter(path,'Rival',{},999);
+const ally = await enter(path,'Ally');
+assert.deepEqual(pilot.latest.players.map(p=>p.gear),[0,2,2]);
+const room = objects.get('pocket:v2:private:' + pilot.latest.code).pocket;
+pilot.send({type:'start'});
+advance(3100);
+pilot.send({type:'input',gear:'true',switch:1,reload:{},gearIndex:2,distance:3});
+assert.equal(room.inputs[0].gear,false);
+assert.equal(room.inputs[0].switch,false);
+assert.equal(room.inputs[0].reload,false);
+assert.equal(room.inputs[0].gearIndex,null);
+assert.equal(room.inputs[0].distance,null);
+pilot.send({type:'input',gear:true,gearIndex:2,distance:10000,a:null,slot:2});
+pilot.send({type:'input',gear:true,gearIndex:0,distance:15,a:2});
+pilot.send({type:'input',a:1.4});
+assert.equal(room.inputs[0].gearIndex,2);
+assert.equal(room.inputs[0].distance,410);
+assert.equal(room.inputs[0].a,null);
+const thrower = ally.latest.snap.players[2];
+ally.send({type:'input',gear:true,gearIndex:0,distance:130,a:Math.PI/2});
+ally.send({type:'input',gear:false,a:0});
+rival.send({type:'input',fire:true,a:Math.PI});
+advance(120);
+const smoke = pilot.latest.snap.devices.find(d=>d.type==='smoke' && d.owner===2);
+assert.ok(smoke && Math.abs(smoke.x-thrower.x)<1 && Math.abs(smoke.y-thrower.y-130)<1);
+assert.ok(pilot.latest.snap.recon[0] > 0);
+assert.ok(pilot.latest.snap.players[0].gearCd > 0);
+assert.equal(room.inputs[0].gear,false);
+assert.equal(room.inputs[0].gearIndex,null);
+assert.equal(room.inputs[0].distance,null);
+assert.equal(room.inputs[0].a,1.4);
+assert.ok(rival.latest.snap.players[1].ammo < rival.latest.snap.players[1].maxAmmo);
+rival.send({type:'input',reload:true});
+rival.send({type:'input',reload:false});
+pilot.send({type:'input',switch:true});
+pilot.send({type:'input',switch:false});
+assert.ok(room.inputs[0].switch && room.inputs[1].reload);
+advance(140);
+assert.ok(rival.latest.snap.players[1].reload > 0);
+assert.equal(room.inputs[1].reload,false);
+assert.equal(room.inputs[0].switch,false);
+assert.ok(pilot.latest.snap.players[0].switchCd > 0);
+assert.deepEqual(pilot.latest.snap.players.map(p=>p.unit),[4,1,2,3,0,5]);
+assert.equal(pilot.latest.snap.players[0].name,'Pilot');
+assert.equal(ally.latest.snap.players[2].name,'Ally');
+assert.deepEqual(pilot.latest,ally.latest);
+pilot.send({type:'input',gear:true,gearIndex:'2',distance:-20});
+assert.equal(room.inputs[0].gearIndex,null);
+assert.equal(room.inputs[0].distance,0);
+pilot.close();
+advance(100);
+assert.ok(ally.latest.snap.players[0].bot && !ally.latest.snap.players[2].bot);
+ally.close();
+rival.close();
 assert.equal(timers.size,0);
 
 const q = 'quick?map=1&mode=0';
@@ -144,4 +209,4 @@ assert.ok([-1,0,1].includes(waiting.latest.snap.winner));
 assert.ok(waiting.closed);
 assert.equal(timers.size,0);
 assert.ok([...objects.values()].every(o=>!o.pocket));
-console.log('PASS: Pocket Pals room isolation, matchmaking, bot fill, inputs, host handover, match completion and cleanup.');
+console.log('PASS: Pocket Ops rooms, matchmaking, bot fill, gear, reload, bot swaps, host handover and cleanup.');

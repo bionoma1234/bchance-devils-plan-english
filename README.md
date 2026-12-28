@@ -7,13 +7,14 @@ The source for the **BChance Games** game library and its first playable collect
 | URL path | Purpose |
 | --- | --- |
 | `/` | BChance Games home and game catalog |
-| `/pocket-pals/` | Pocket Pals · tabletop 3v3 with online matchmaking, private lobbies and offline bots |
+| `/pocket-pals/` | Pocket Ops · 3v3 tactical shooter with matchmaking, private rooms and local bot battles |
 | `/devils-plan/` | Devil's Plan game selection and legacy beta lobby |
 | `/devils-plan/heavy-13/` | Reconstructed Heavy 13 vs computer |
 | `/devils-plan/memory-poker/` | Reconstructed Memory Poker solo/AI game |
 | `/devils-plan/square-count/` | Reconstructed Square Count target-sum training |
 | `/api/health` | Server health response |
 | `/api/rooms` | Shared multiplayer rooms |
+| `/api/pocket/*` | Pocket Ops matchmaking and private room WebSockets |
 
 Cloudflare Workers serves the static pages from `public/` and handles multiplayer through the existing Worker and SQLite-backed Durable Objects.
 
@@ -25,7 +26,9 @@ The **internal Cloudflare Worker name** remains `bchance-devils-plan-english` so
 public/
   index.html                  # Games catalog
   devils-plan/index.html      # Devil's Plan English Edition
+  pocket-pals/                # Pocket Ops client and shared simulation
 src/index.js                  # Cloudflare Worker API + GameRoom Durable Object
+src/pocket.js                 # Pocket Ops lobbies and online matches
 tests/smoke-test.mjs          # Server-side test
 tests/site-structure.mjs      # Checks the hub/game page paths
 wrangler.jsonc                # Cloudflare configuration
@@ -100,25 +103,54 @@ The new multiplayer mode is an independent interpretation of documented gameplay
 - Scoring is an **original JakBox adaptation**, with no premature scoreboard reveal of the Faker. There is no original Jackbox artwork or code, and the remote mode uses digital representations of physical gestures.
 - Official reference: https://www.jackboxgames.com/games/the-jackbox-party-pack-3/fakin-it ; the newer Fakin’ It XL has additional game types and up to eight players, which are not included here.
 
-## Pocket Pals
+## Pocket Ops
 
-The browser and the authoritative room use the same fixed-step simulation in
-`public/pocket-pals/sim.js`. The renderer and mobile controls live alongside it.
-Run `npm run dev`, then open `/pocket-pals/`. Desktop controls are WASD, mouse
-and Space. Hold F for assisted aim. On touchscreens the left stick moves, the
-right fires and aims, and the skill button triggers your kit.
+[Play Pocket Ops](https://games.bchance.co/pocket-pals/) or run `npm run dev` and open `/pocket-pals/`. The original URL still works for existing bookmarks.
 
-- Quick Play puts players on the same map and mode in a ten-second queue. The
-  first player sets bot level and custom cover. Friends rooms use a six-character
-  code and the host starts each round. Vacant seats go to bots.
-- The Live Capture editor uses local camera or photo pixels. Draw up to twelve
-  cover boxes. A steady camera is needed because the layout stays fixed. Only
-  validated rectangles are sent to the room. Other players see a play mat.
-  The camera needs HTTPS or localhost. No image storage is required.
-- WebSocket routes under `/api/pocket/` use separate object names in the existing
-  ROOMS binding. The server simulates 30 steps per second and sends 15 snapshots
-  per second. Matches are ephemeral. A departing player is replaced by a bot.
-- `npm test` covers the simulation, rooms, and existing games. Set `CHROME_PATH`
-  to a local Chrome binary to run the CI browser tests locally. These tests use
-  simulated touch screens and a synthetic camera. The live smoke script checks a
-  two-player private game on games.bchance.co after deployment.
+Two squads of three compete for up to 90 seconds. In **Elimination**, the first squad to 12 eliminations wins. In **Hardpoint**, hold the center without an opponent inside it for 30 seconds total. If time runs out, the higher score wins. Equal scores end in a draw.
+
+### Start a match
+
+- **Quick Play** pairs players on the same map and mode. The round starts when six players join or after ten seconds, with bots in any vacant seats. The first player sets the bot difficulty and any custom cover.
+- **Friends** lets a host share a six-character room code and start the round. Bots fill empty seats and take over for disconnected players. If the host leaves the lobby, another connected player takes over.
+- **Vs Bots** runs the match on your device. Choose one of three bot difficulty levels.
+
+### Maps and Live Capture
+
+Workstation, The Bench and Key Terminal work without a camera. In **Live Capture**, use a steady camera, freeze a frame, choose a photo or start with a blank mat. Drag to mark up to twelve cover rectangles. Tap a rectangle to remove it. Leave room for both spawns and a route to the objective.
+
+Camera access requires HTTPS or localhost. The camera image stays on your device. Other players see the shared cover layout on a neutral mat. The server validates the rectangles and receives no image or video.
+
+### Equipment
+
+| Kit | Weapon | Skill |
+| --- | --- | --- |
+| Assault | Vector SMG | Dash |
+| Breacher | Breach 12 | Heal |
+| Marksman | Rail M7 | Shield |
+| Demolition | Arc Launcher | Burst |
+
+Open the gear wheel to choose **Smoke** or **Frag**, then select a landing spot or use **Auto throw**. Smoke blocks sight lines for four seconds. A frag grenade explodes after a short fuse. **Recon** reveals enemies through smoke and **Mine** plants a proximity trap at your feet. The wheel slows time in solo matches only.
+
+Switching to a living allied bot gives you that operator’s position, weapon, health and cooldowns. Your name and score stay with you. When you go down, the game switches you to an available bot automatically.
+
+### Controls
+
+| Action | Keyboard and mouse |
+| --- | --- |
+| Move | WASD or arrow keys |
+| Aim and fire | Move the mouse and hold the left button |
+| Assisted fire | Hold F |
+| Kit skill | Space |
+| Gear wheel | E |
+| Switch to an allied bot | Tab |
+| Reload | R |
+| Zoom | V |
+
+On touchscreens, move with the left stick. Hold the right stick for assisted fire or drag it to aim. Tap the ammo counter to reload or the radar to zoom. The action buttons let you switch operators, open the gear wheel and use your kit skill.
+
+### Multiplayer and tests
+
+Local and online matches use the same simulation in `public/pocket-pals/sim.js`. The Worker routes WebSockets under `/api/pocket/` to separate rooms in the existing `ROOMS` binding. Each room advances the game 30 times per second and sends 15 snapshots per second. Room state lasts for one match.
+
+Run `npm test` for simulation, matchmaking and regression tests. Set `CHROME_PATH` to a local Chrome binary to include the browser checks outside CI. These use simulated touchscreens and a synthetic camera. After deployment, the live checks open private rooms on games.bchance.co to verify synchronized WebSocket movement and two mobile Chrome sessions.

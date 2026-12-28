@@ -7,7 +7,7 @@ if(document.fullscreenEnabled)document.querySelector('[data-act=full]').hidden=f
 function paintPal(canvas,hero,kit) {
  const c=canvas.getContext('2d'),size=canvas.width;
  c.save();c.clearRect(0,0,size,size);c.translate(size*.5,size*.95);c.scale(size/152,size/152);drawHero(c,hero,kit);c.restore();
- canvas.style.backgroundColor=HEROES[hero].color+'62';
+ canvas.style.backgroundColor=HEROES[hero].color+'35';
 }
 function paintMap(canvas,opts,bg){
  const c=canvas.getContext('2d');
@@ -82,7 +82,7 @@ function previous(){
 }
 function gearPage(){
  const k=KITS[gear.kit];
- openPage('gear','Choose your pal',
+ openPage('gear','Operator loadout',
  '<div class="pals">'+HEROES.map((p,i)=>tile('hero',i,i===gear.hero,pic(i,gear.kit)+p.name)).join('')+'</div>'+
  '<label for="nick">Display name</label><input id="nick" maxlength="16" autocomplete="off" placeholder="'+HEROES[gear.hero].name+'" spellcheck="false">'+
  '<div class="eyebrow">Weapon sets</div><div class="grid">'+KITS.map((set,i)=>tile('kit',i,i===gear.kit,
@@ -99,7 +99,7 @@ function mapsPage(){
  '<div class="grid maps">'+MAPS.map((map,i)=>tile('map',i,i===arena.map,
  '<canvas data-map="'+i+'" width="380" height="228"></canvas>'+(i===3?'<i>'+icon('camera')+'</i>':'')+map.name)).join('')+'</div>'+
  '<div class="eyebrow">Game mode</div><div class="grid">'+MODES.map((mode,i)=>tile('mode',i,i===arena.mode,
- '<i>'+icon(i?'star':'aim')+'</i><span><b>'+mode.name+'</b><small>'+(i?'Hold for 30s':'First to 12 KOs')+'</small></span>')).join('')+'</div>'+
+ '<i>'+icon(i?'Recon':'aim')+'</i><span><b>'+mode.name+'</b><small>'+(i?'Hold for 30s':'First to 12 KOs')+'</small></span>')).join('')+'</div>'+
  difficulties(arena.level)+actions(arena.map===3?act('editmap','Set up Live Capture','aqua','camera'):act('savemap','Use arena','gold','check')));
 }
 function editMap(){
@@ -128,14 +128,15 @@ function rooms(code=''){
 }
 function help(){
  openPage('help','How to play',
- '<p>Pick a pal and a weapon from the character button. The map button changes arenas, game modes and bot difficulty.</p>'+
- '<div class="helpgrid"><h3>Touch</h3><p>Move with the left stick. Hold the right stick for auto-aim or drag to aim. Tap your skill when it lights up.</p></div>'+
- '<div class="helpgrid"><h3>Keyboard &amp; mouse</h3><div class="line">Move <kbd>W A S D / Arrows</kbd></div><div class="line">Aim &amp; shoot <kbd>Mouse + Click</kbd></div><div class="line">Auto-aim &amp; fire <kbd>Hold F</kbd></div><div class="line">Special skill <kbd>Space</kbd></div></div>'+
- '<p class="notes"><b>Team Pop</b> · Get 12 KOs first.<br><b>Hold the Star</b> · Keep rivals out of the center for 30 seconds total. The higher score wins at 90 seconds.</p>'+
- '<p>Quick Play pairs you with people on the same map and mode. After 10 seconds, bots take the open spots. In Live Capture, the first player sets the layout.</p>'+actions(act('back','Got it','gold')));
+ '<p><b>Elimination</b> · First squad to 12 KOs wins.<br><b>Hardpoint</b> · Control the center for 30 seconds total. High score wins at time.</p>'+
+ '<div class="helpgrid"><h3>Touch</h3><p>Move with the left stick. Hold the right stick for assisted fire or drag to aim. Tap ammo to reload and the radar to zoom.</p></div>'+
+ '<div class="helpgrid"><h3>Keyboard &amp; mouse</h3>'+[['Move','WASD / Arrows'],['Aim and fire','Click'],['Assisted fire','Hold F'],['Reload','R'],['Kit skill','Space'],['Gear wheel','E'],['Switch operator','Tab'],['Overview','V']].map(([key,val])=>'<div class="line">'+key+'<kbd>'+val+'</kbd></div>').join('')+'</div>'+
+ '<p><b>Gear</b> · Pick smoke or frag, then tap the landing spot or use Auto throw. Recon reveals enemies in smoke. Mines arm where you stand. The wheel slows solo rounds only.</p>'+
+ '<p><b>Switch</b> · Take over a living bot on your squad, including its weapon. This also happens automatically when you go down.</p>'+
+ '<p class="notes">Quick Play pairs people on the same map and mode. Bots fill empty slots after 10 seconds. The first player sets the Live Capture layout.</p>'+actions(act('back','Got it','gold')));
 }
 function teams(list,slot,results=false){
- return '<div class="teams">'+[0,1].map(t=>'<div class="team"><h3>'+(t?'Pink':'Blue')+(results?'<small>KOs / Outs</small>':'')+'</h3>'+
+ return '<div class="teams">'+[0,1].map(t=>'<div class="team"><h3>'+(t?'Red':'Blue')+(results?'<small>KOs / Deaths</small>':'')+'</h3>'+
  [t,t+2,t+4].map(id=>{
   const p=list.find(p=>p.id===id);
   if(!p)return '<div class="seat open"><i>'+icon('bot')+'</i>Open spot</div>';
@@ -149,7 +150,7 @@ function lobby(data){
   $('wait').textContent=data.seconds+'s';return;
  }
  const {opts:o,quick,code,host,slot,players,seconds}=data;
- openPage('lobby',quick?'Finding pals…':'Friends lobby',
+ openPage('lobby',quick?'Matchmaking':'Friends lobby',
  (quick?'':'<button id="code" data-act="copy" aria-label="Copy room code">'+esc(code)+icon('copy')+'</button>')+
  '<p class="notes">'+MAPS[o.map].name+' · '+MODES[o.mode].name+' · '+levels[o.level]+' bots</p>'+
  teams(players,slot)+
@@ -204,9 +205,10 @@ function begin(data){
 function pause(){
  if(!match||panel.open)return;
  match.pause();
+ const kit=KITS[match.current.players[match.slot].kit];
  openPage('pause',match.local?'Paused':'Match menu',
- '<p>'+(match.local?'Take a breather.':'The online round keeps running.')+'</p>'+
- '<p class="notes">'+KITS[profile.kit].gun+' · '+KITS[profile.kit].desc+'</p>'+freezeButton()+
+ '<p>'+(match.local?'Round suspended.':'The online round keeps running.')+'</p>'+
+ '<p class="notes">'+kit.gun+' · '+kit.desc+'</p>'+freezeButton()+
  actions(act('home','Leave')+act('sound',audible()?'Mute':'Sound on','lilac')+act('resume','Resume','gold')),'resume');
 }
 function resume(){closePanel();match?.resume()}
@@ -214,7 +216,7 @@ function finish(s,slot){
  disconnect();cam.freeze();match=null;
  const win=s.winner===slot%2;
  sound(win?'ready':'ko');
- openPage('end',s.winner===-1?'It’s a draw!':win?'You won!':'Good game!',
+ openPage('end',s.winner===-1?'Draw':win?'Victory':'Defeat',
  '<h3 class="scoreline"><span>'+s.scores[0]+'</span> – <span>'+s.scores[1]+'</span></h3>'+
  teams(s.players,slot,true)+actions(act('home','Home')+(kind==='practice'?act('practice','Play again','gold','play'):kind==='quick'?act('quick','Queue again','gold'):act('rooms','Friends','aqua','friends'))),'home');
 }

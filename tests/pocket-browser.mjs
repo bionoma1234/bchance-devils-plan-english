@@ -40,16 +40,25 @@ try{
   }
   await press('gear');await press('hero',2);await press('kit',2);
   await page.fill('#nick','Pepper');await press('savegear');
-  assert.equal(await page.textContent('#gunTitle'),'Star Rail');
+  assert.equal(await page.textContent('#gunTitle'),'Rail M7');
   await press('arenas');await press('map',1);await press('mode',1);await press('savemap');
   await press('bots');await press('level',2);await press('practice');
   await page.waitForFunction(()=>document.getElementById('clock').textContent==='1:30');
   if(touch){
     await page.tap('#shoot');await page.tap('#move');
+    await page.tap('#gear');await page.waitForSelector('#wheel:visible');
+    await page.tap('.gadget[data-index="0"]');await page.waitForSelector('#aimBar:visible');
+    await page.tap('#abort');await page.tap('#scope');
   }else{
     await page.keyboard.down('d');await page.keyboard.down('f');
     await page.waitForFunction(()=>document.getElementById('ammo').textContent!=='4 / 4');
     await page.keyboard.up('d');await page.keyboard.up('f');
+    await page.keyboard.press('r');await page.waitForFunction(()=>document.getElementById('ammo').textContent==='Reloading');
+    await page.keyboard.press('e');await page.waitForSelector('#wheel:visible');
+    await page.keyboard.press('3');await page.waitForSelector('#intel:visible');
+    const unit=await page.textContent('#unit');
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(old=>document.getElementById('unit').textContent!==old,unit);
   }
   await press('pause');await press('resume');await press('pause');await press('home');
   await press('rooms');await press('join');assert.match(await page.textContent('#feedback'),/code/);
@@ -66,7 +75,7 @@ try{
   assert.equal(await page.textContent('#count'),'1 / 12');
   await press('usecapture');assert.equal(await page.textContent('#mapTitle'),'Live Capture');
   assert.deepEqual(errors,[]);
-  console.log('PASS: Pocket Pals '+width+'x'+height+' controls, gear, arenas, local match and capture.');
+  console.log('PASS: Pocket Ops '+width+'x'+height+' controls, gear, arenas, local match and capture.');
   await page.close();
  }
 }finally{await browser?.close();server.close()}

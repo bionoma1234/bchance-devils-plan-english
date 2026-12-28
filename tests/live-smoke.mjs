@@ -101,9 +101,9 @@ try{
 async function verifyPocket(site) {
   const { on } = await import('node:events');
   const page = await withTimeout(fetch(site + '/pocket-pals/', {headers:{'cache-control':'no-cache'}}), 20000);
-  assert.equal(page.status, 200, 'Custom-domain Pocket Pals page must load');
+  assert.equal(page.status, 200, 'Custom-domain Pocket Ops page must load');
   const html = await page.text();
-  assert.match(html, /<title>Pocket Pals/);
+  assert.match(html, /<title>Pocket Ops/);
   assert.ok(html.includes('data-act="quick"') && (html.includes('/api/pocket/') || html.includes('src="app.js"')));
   console.log('LIVE OK ' + site + '/pocket-pals/');
 
@@ -111,16 +111,16 @@ async function verifyPocket(site) {
   function enter(action, name, kit) {
     const ws = new WebSocket(site.replace(/^http/, 'ws') + '/api/pocket/' + action);
     sockets.push(ws);
-    ws.addEventListener('error',e=>console.log('Pocket Pals transport',name,e.message,e.error?.message));
-    ws.addEventListener('open',()=>console.log('Pocket Pals socket open',name));
-    ws.addEventListener('close',e=>console.log('Pocket Pals socket closed',name,e.code,e.reason));
+    ws.addEventListener('error',e=>console.log('Pocket Ops transport',name,e.message,e.error?.message));
+    ws.addEventListener('open',()=>console.log('Pocket Ops socket open',name));
+    ws.addEventListener('close',e=>console.log('Pocket Ops socket closed',name,e.code,e.reason));
     const events = on(ws, 'message', { close:['close','error'] });
     const send = data => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
     ws.addEventListener('open', () => send({type:'hello', profile:{name,hero:kit,kit}, opts:{map:0,mode:0,level:1}}));
     async function read(test) {
       for (;;) {
         const { value, done } = await events.next();
-        assert.ok(!done, name + ' lost its Pocket Pals connection');
+        assert.ok(!done, name + ' lost its Pocket Ops connection');
         const msg = JSON.parse(value[0].data);
         assert.notEqual(msg.type, 'error', msg.message);
         if (test(msg)) return msg;
@@ -131,11 +131,11 @@ async function verifyPocket(site) {
 
   let controls;
   try {
-    const a = enter('host', 'Pals A', 0);
+    const a = enter('host', 'Ops A', 0);
     const lobby = await a.wait(m => m.type === 'lobby');
     assert.ok(lobby.host && !lobby.quick);
     assert.match(lobby.code, /^[A-HJ-NP-Z2-9]{6}$/);
-    const b = enter('join/' + lobby.code, 'Pals B', 2);
+    const b = enter('join/' + lobby.code, 'Ops B', 2);
     const ready = m => m.type === 'lobby' && m.players.length === 2;
     const [first, second] = await Promise.all([a.wait(ready), b.wait(ready)]);
     assert.ok(!second.host && second.code === first.code);
@@ -153,7 +153,7 @@ async function verifyPocket(site) {
     const seen = await a.wait(m => m.type === 'state' && m.snap.players[right.slot].x < before - 20);
     const moved = await b.wait(m => m.type === 'state' && m.snap.t === seen.snap.t);
     assert.deepEqual(seen.snap, moved.snap);
-    console.log('PASS LIVE: Pocket Pals private room, two WebSockets, four bots and synchronized movement');
+    console.log('PASS LIVE: Pocket Ops private room, two WebSockets, four bots and synchronized movement');
   } finally {
     clearInterval(controls);
     for (const ws of sockets) ws.close();
@@ -163,4 +163,4 @@ async function verifyPocket(site) {
 await new Promise(resolve=>setTimeout(resolve,4000));
 const production = await Promise.allSettled([verifyPocket('https://games.bchance.co'),import('./pocket-live-browser.mjs')]);
 for(const result of production) if(result.status==='rejected')console.error(result.reason);
-assert.ok(production.every(result=>result.status==='fulfilled'),'Live Pocket Pals verification failed');
+assert.ok(production.every(result=>result.status==='fulfilled'),'Live Pocket Ops verification failed');
