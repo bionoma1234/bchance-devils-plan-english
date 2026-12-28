@@ -153,14 +153,34 @@ async function verifyPocket(site) {
     const seen = await a.wait(m => m.type === 'state' && m.snap.players[right.slot].x < before - 20);
     const moved = await b.wait(m => m.type === 'state' && m.snap.t === seen.snap.t);
     assert.deepEqual(seen.snap, moved.snap);
-    console.log('PASS LIVE: Pocket Ops private room, two WebSockets, four bots and synchronized movement');
+    clearInterval(controls);
+    a.send({type:'input',gear:true,gearIndex:2});
+    const reveal = await b.wait(m=>m.type==='state' && m.snap.recon[0]>0 && m.snap.players[left.slot].gear===2);
+    assert.equal(reveal.snap.players[left.slot].gearCd>0,true);
+    const unit = reveal.snap.players[left.slot].unit;
+    a.send({type:'input',switch:true});
+    const change=await b.wait(m=>m.type==='state' && m.snap.players[left.slot].unit!==unit);
+    assert.equal(change.snap.players[left.slot].name,'Ops A');
+    console.log('PASS LIVE: Pocket Ops private room, two WebSockets, four bots, synchronized movement, recon and squad swap');
   } finally {
     clearInterval(controls);
     for (const ws of sockets) ws.close();
   }
 }
-// A new edge may still serve the prior revision for the first few seconds.
-await new Promise(resolve=>setTimeout(resolve,4000));
+// Check the deployed revision before starting either private room. A successful
+// upload can precede the edge rollout. Do not accept a previous build as a pass.
+if (process.env.GITHUB_SHA) {
+  const until = Date.now()+65000;
+  const stamp = '<meta name="pocket-build" content="'+process.env.GITHUB_SHA+'">';
+  for (;;) {
+    const res=await withTimeout(fetch('https://games.bchance.co/pocket-pals/',{headers:{'cache-control':'no-cache'}}),12000);
+    assert.equal(res.status,200);
+    if ((await res.text()).includes(stamp)) break;
+    assert.ok(Date.now()<until,'Expected Pocket Ops revision did not reach the custom domain');
+    console.log('Waiting for Pocket Ops to reach the live domain');
+    await new Promise(resolve=>setTimeout(resolve,3000));
+  }
+}
 const production = await Promise.allSettled([verifyPocket('https://games.bchance.co'),import('./pocket-live-browser.mjs')]);
 for(const result of production) if(result.status==='rejected')console.error(result.reason);
 assert.ok(production.every(result=>result.status==='fulfilled'),'Live Pocket Ops verification failed');

@@ -532,11 +532,17 @@ function soldier(c,p,self,t,hit,revealed){
   const bounce=sin(t*4+p.id)*1.25-Math.abs(stride)*6;
   const lift=Math.max(0,-sin(a));
   place(c,p.x,p.y);
+  // Tuck the rifle and boots in for a shoulder roll during the dodge.
+  const roll=p.roll||0,tuck=sin(Math.PI*roll);
+  if(roll){
+    c.translate(0,-12-6*tuck);c.rotate((p.vx<0?-1:1)*(1-roll)*TAU);
+    c.scale(1,.96-.18*tuck);c.translate(0,12)
+  }
   const edge=Math.max(0,1-p.y/45);
   place(c,-cos(a)*recoil*2,18+hit*2+16*edge,0,.455-.13*edge);
   c.scale(facing,1);
   for(let i of [-1,1]){
-    place(c,i*(15+stride*8),-7-Math.max(0,stride*i*11),i*stride*.22);
+    place(c,i*(15+stride*8),-7-Math.max(0,stride*i*11)-18*tuck,i*stride*.22);
     sprite(c,'f'+h,-16,-28,35,39,boot,h);c.restore();
   }
   c.translate(0,bounce-12);
@@ -544,7 +550,7 @@ function soldier(c,p,self,t,hit,revealed){
   c.rotate(tilt+stride*.065-hit*.12);
   sprite(c,'h'+h+p.team,-49,-145,98,95,helmet,h,p.team);c.restore();
   place(c,14*lift*lift*facing,5*lift,a,.5);c.scale(1,facing);
-  c.translate(10-7*recoil,-5);
+  c.translate(10-7*recoil-13*tuck,-5-7*tuck);
   sprite(c,'g'+k+h,-38,-25,108,48,rifle,k,h);
   if(recoil>.48){
     const end=[54,61,70,50][k],size=12*recoil;

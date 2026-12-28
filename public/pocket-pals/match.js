@@ -9,7 +9,7 @@ const touch=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 battle.classList.toggle('touch',touch);
 const keys=new Set(),sticks={move:{x:0,y:0},shoot:{x:0,y:0}};
-let mouse=null,trigger=false,pulse=false,skill=false,reload=false,swap=false,active=null,aim=null,deploy=null;
+let throwPointer=null,mouse=null,trigger=false,pulse=false,skill=false,reload=false,swap=false,active=null,aim=null,deploy=null;
 const player=()=>active.current.players[active.slot];
 const wheel=()=>!$('wheel').hidden;
 function set(id,value){
@@ -17,7 +17,7 @@ function set(id,value){
 }
 function cancel(){
  $('wheel').hidden=$('aimBar').hidden=true;
- aim=null;trigger=pulse=false;
+ aim=null;throwPointer=null;trigger=pulse=false;
 }
 function reset(){
  keys.clear();mouse=null;deploy=null;skill=reload=swap=false;
@@ -53,7 +53,7 @@ function pick(i){
  if(i>=2)releaseGear();
  else{
   $('aimBar').hidden=false;set('assist','Auto throw · '+GEAR[i].name);
-  ping(active,touch?'Tap a target':'Click to throw  /  Esc to cancel',1500);
+  ping(active,touch?'Drag to aim · Release to throw':'Click to throw  /  Esc to cancel',1500);
  }
 }
 for(const [i,g] of GEAR.entries()){
@@ -97,7 +97,11 @@ battle.addEventListener('pointerdown',ev=>{
  if(ev.button===2){cancel();return}
  if(wheel()||ev.button!==0&&ev.pointerType==='mouse')return;
  ev.preventDefault();
- if(aim!==null){releaseGear(ev);return}
+ if(aim!==null){
+  if(ev.pointerType==='mouse')releaseGear(ev);
+  else if(throwPointer===null){battle.setPointerCapture(ev.pointerId);throwPointer=ev.pointerId;mouse=ev}
+  return;
+ }
  battle.setPointerCapture(ev.pointerId);
  if(ev.pointerType==='mouse'){trigger=pulse=true;mouse=ev;return}
  const id=ev.clientX<innerWidth/2?'move':'shoot',s=sticks[id],r=$(id).getBoundingClientRect();
@@ -110,10 +114,14 @@ battle.addEventListener('pointerdown',ev=>{
 });
 battle.addEventListener('pointermove',ev=>{
  if(!allowed()||wheel())return;
- if(ev.pointerType==='mouse'){mouse=ev;return}
+ if(ev.pointerType==='mouse'||throwPointer===ev.pointerId){mouse=ev;return}
  for(const id in sticks)if(sticks[id].pid===ev.pointerId)stick(id,ev);
 });
 function up(ev){
+ if(throwPointer===ev.pointerId){
+  if(allowed()&&ev.type==='pointerup')releaseGear(ev);else cancel();
+  mouse=null;
+ }
  if(ev.pointerType==='mouse')trigger=false;
  for(const id in sticks)if(sticks[id].pid===ev.pointerId)stick(id,null);
 }
@@ -169,8 +177,8 @@ function camera(m,p,dt,now){
  v.scale+=(target-v.scale)*follow;
  const width=v.width/v.scale,height=v.height/v.scale;
  // Pan a little toward the direction of travel. Clamp at both desk edges.
- const tx=p.x+p.vx*.15+Math.cos(p.a)*Math.min(width*.095,70);
- const ty=p.y+p.vy*.14+Math.sin(p.a)*Math.min(height*.085,55);
+ const tx=p.x+clamp(p.vx,-230,230)*.15+Math.cos(p.a)*Math.min(width*.095,70);
+ const ty=p.y+clamp(p.vy,-230,230)*.14+Math.sin(p.a)*Math.min(height*.085,55);
  const k=reduced?1:1-Math.exp(-dt*10);
  v.cx=v.cx==null?tx:v.cx+(tx-v.cx)*k;
  v.cy=v.cy==null?ty:v.cy+(ty-v.cy)*k;
@@ -190,7 +198,7 @@ function blend(m,now){
  const shots=new Map(r.shots.map(b=>[b.id,b]));
  function mix(p,q){
   if(!p||p.unit!==q.unit||p.hp<=0||q.hp<=0||Math.abs(p.x-q.x)+Math.abs(p.y-q.y)>155)return q;
-  return {...q,x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f};
+  return {...q,x:p.x+(q.x-p.x)*f,y:p.y+(q.y-p.y)*f,...(p.roll&&q.roll?{roll:p.roll+(q.roll-p.roll)*f}:{})};
  }
  return {...s,players:s.players.map((p,i)=>mix(r.players[i],p)),shots:s.shots.map(b=>mix(shots.get(b.id),b))};
 }

@@ -125,7 +125,7 @@ Camera access requires HTTPS or localhost. The camera image stays on your device
 
 | Kit | Weapon | Skill |
 | --- | --- | --- |
-| Assault | Vector SMG | Dash |
+| Assault | Vector SMG | Combat roll |
 | Breacher | Breach 12 | Heal |
 | Marksman | Rail M7 | Shield |
 | Demolition | Arc Launcher | Burst |

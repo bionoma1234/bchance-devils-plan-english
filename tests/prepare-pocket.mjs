@@ -5,10 +5,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const dir='public/pocket-pals/',index=dir+'index.html';
 const html=readFileSync(index,'utf8');
+const version=process.env.GITHUB_SHA || '';
+const page=/^[0-9a-f]{40}$/.test(version)
+ ? html.replace('<head>','<head><meta name="pocket-build" content="'+version+'">')
+ : html;
 const {outputFiles:[app]}=await build({entryPoints:[dir+'app.js'],bundle:true,minify:true,format:'iife',write:false,charset:'utf8',target:['chrome95','safari15.4']});
 if(/<\/script/i.test(app.text))throw Error('Invalid inline script');
 try{
- writeFileSync(index,html.replace('<script type="module" src="app.js"></script>','').replace('</body>',()=>'<script>'+app.text+'</script></body>'));
+ writeFileSync(index,page.replace('<script type="module" src="app.js"></script>','').replace('</body>',()=>'<script>'+app.text+'</script></body>'));
  const result=spawnSync('wrangler',['deploy'],{stdio:'inherit',shell:process.platform==='win32'});
  if(result.error)throw result.error;
  process.exitCode=result.status??1;

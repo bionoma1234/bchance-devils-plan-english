@@ -15,7 +15,7 @@ export const GEAR = [
   { name:'Mine', desc:'Plant a proximity mine at your feet.', cd:11, color:'#ccff4e' },
 ];
 export const KITS = [
-  { name:'Assault', gun:'Vector SMG', skill:'Dash', desc:'Sustain fire and dash between cover.', color:'#37e8f4',
+  { name:'Assault', gun:'Vector SMG', skill:'Roll', desc:'Sustain fire and dodge incoming shots with a combat roll.', color:'#37e8f4',
     cd:3.6, reload:1.15, mag:18, interval:.133, damage:12, speed:810, range:660, radius:7, spread:.048, count:1, ideal:230 },
   { name:'Breacher', gun:'Breach 12', skill:'Heal', desc:'Clear tight spaces. Heal nearby allies.', color:'#ff965c',
     cd:7, reload:1.35, mag:6, interval:.6, damage:12, speed:750, range:400, radius:6, spread:.28, count:7, ideal:92 },
@@ -159,7 +159,7 @@ function spawn(p) {
   Object.assign(p, {
     x:p.team?W-80:80, y:[CY,171,549][p.unit>>1], a:p.team?PI:0,
     hp:100, respawn:0, protect:1.5, guard:0, ammo:k.mag, reload:0, recoil:0, delay:0,
-    vx:0, vy:0, hurt:0, regen:0, ai:null,
+    vx:0, vy:0, roll:0, rollX:0, rollY:0, hurt:0, regen:0, ai:null,
   });
 }
 export function setPlayer(game,slot,profile) {
@@ -199,7 +199,7 @@ function fx(g,type,at,team,life,extra) {
 // Slots are seats, units are figures. Only move the figure's physical state.
 // In-flight shots and mines continue to credit the seat that deployed them.
 const UNIT_STATE=['unit','hero','kit','gear','x','y','a','vx','vy','hp','respawn','protect','guard',
-  'ammo','reload','recoil','delay','hurt','regen','lastHit','cd','gearCd'];
+  'ammo','reload','recoil','delay','hurt','regen','lastHit','cd','gearCd','roll','rollX','rollY'];
 function switchUnits(g,inputs,dt,automatic) {
   if(!automatic) for(const p of g.players) p.switchCd=Math.max(0,p.switchCd-dt);
   for(const p of g.players) {
@@ -332,9 +332,12 @@ function useSkill(g,p,x,y) {
   p.cd=KITS[p.kit].cd;
   if(p.kit===0) {
     const at={x:p.x,y:p.y}, d=length(x,y);
-    dash(g,p,d>.05?x/d:Math.cos(p.a),d>.05?y/d:Math.sin(p.a),160);
-    p.guard=Math.max(p.guard,.23);
-    fx(g,'dash',at,p.team,.22,{tx:tenth(p.x),ty:tenth(p.y)});
+    // Sweep the full trajectory first, then travel along it over seven ticks.
+    const end={...at};
+    dash(g,end,d>.05?x/d:Math.cos(p.a),d>.05?y/d:Math.sin(p.a),160);
+    p.roll=7/30;p.rollX=end.x-p.x;p.rollY=end.y-p.y;
+    p.guard=Math.max(p.guard,p.roll);
+    fx(g,'dash',at,p.team,p.roll,{tx:tenth(end.x),ty:tenth(end.y)});
   } else if(p.kit===1) {
     for(const q of g.players) if(q.hp && q.team===p.team && dist(q,p)<=175) q.hp=Math.min(100,q.hp+46);
     fx(g,'heal',p,p.team,.5,{r:175});
@@ -558,7 +561,12 @@ function tickPlayer(g,p,input,dt) {
   const ix=Number.isFinite(cmd.x)?clamp(cmd.x,-1,1):0, iy=Number.isFinite(cmd.y)?clamp(cmd.y,-1,1):0;
   const l=Math.max(1,length(ix,iy)), x=ix/l, y=iy/l;
   const oldX=p.x,oldY=p.y;
-  slide(g,p,x*208*dt,y*208*dt);
+  const rolling=p.roll>1e-6;
+  if(rolling) {
+    const f=Math.min(dt,p.roll)*30/7;
+    slide(g,p,p.rollX*f,p.rollY*f);
+    p.roll=Math.max(0,p.roll-dt);
+  }else slide(g,p,x*208*dt,y*208*dt);
   p.vx=(p.x-oldX)/dt;
   p.vy=(p.y-oldY)/dt;
   let target=null;
@@ -571,7 +579,7 @@ function tickPlayer(g,p,input,dt) {
   if(cmd.reload && !p.reload && p.ammo<k.mag) p.reload=k.reload;
   if(cmd.gear) deploy(g,p,cmd,target);
   if(cmd.skill) useSkill(g,p,x,y);
-  if(cmd.fire && !p.reload && p.ammo && p.delay<1e-7) shoot(g,p);
+  if(cmd.fire && !rolling && p.roll<1e-6 && !p.reload && p.ammo && p.delay<1e-7) shoot(g,p);
 }
 
 function separate(g) {
@@ -627,7 +635,7 @@ export function snapshot(g) {
     t:timer(g.t),remaining:timer(g.remaining),winner:g.winner,scores:g.scores.slice(),
     players:g.players.map(p=>({
       id:p.id,team:p.team,name:p.name,bot:p.bot,hero:p.hero,kit:p.kit,
-      unit:p.unit,gear:p.gear,gearCd:timer(p.gearCd),switchCd:timer(p.switchCd),
+      unit:p.unit,roll:timer(p.roll*30/7),gear:p.gear,gearCd:timer(p.gearCd),switchCd:timer(p.switchCd),
       x:tenth(p.x),y:tenth(p.y),vx:Math.round(p.vx),vy:Math.round(p.vy),a:angle(p.a),
       hp:p.hp,respawn:timer(p.respawn),shield:timer(Math.max(p.protect,p.guard)),cd:timer(p.cd),
       kills:p.kills,deaths:p.deaths,ammo:p.ammo,maxAmmo:KITS[p.kit].mag,reload:timer(p.reload),recoil:timer(p.recoil),

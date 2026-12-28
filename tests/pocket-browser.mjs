@@ -38,6 +38,9 @@ try{
    const box=await btn(key).boundingBox();
    assert.ok(box && box.x>=-1 && box.y>=-1 && box.y+box.height<=height+1 && box.x+box.width<=width+1, key+' out of bounds at '+width+': '+JSON.stringify(box));
   }
+  for (const label of ['#mapTitle','#gunTitle','#modeTitle']) {
+    assert.ok(await page.locator(label).evaluate(el=>el.scrollWidth<=el.clientWidth+1),label+' clipped at '+width);
+  }
   await press('gear');await press('hero',2);await press('kit',2);
   await page.fill('#nick','Pepper');await press('savegear');
   assert.equal(await page.textContent('#gunTitle'),'Rail M7');
@@ -49,6 +52,9 @@ try{
     await page.tap('#gear');await page.waitForSelector('#wheel:visible');
     await page.tap('.gadget[data-index="0"]');await page.waitForSelector('#aimBar:visible');
     await page.tap('#abort');await page.tap('#scope');
+    await page.tap('#gear');await page.tap('.gadget[data-index="1"]');
+    await page.touchscreen.tap(width*.48,height*.50);
+    await page.waitForSelector('#aimBar',{state:'hidden'});
   }else{
     await page.keyboard.down('d');await page.keyboard.down('f');
     await page.waitForFunction(()=>document.getElementById('ammo').textContent!=='4 / 4');
