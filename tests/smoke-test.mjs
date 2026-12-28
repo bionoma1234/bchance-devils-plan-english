@@ -28,6 +28,7 @@ class BaseDO{constructor(ctx,env){this.ctx=ctx;this.env=env}}
 const source=fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8')
 .replace("import { createMatch, act, advanceIfDue, view } from './multiplayer.js';",'const { createMatch, act, advanceIfDue, view } = globalThis.GameEngines;')
 .replace("import { JAK_GAMES, isJak, createJakMatch, actJak, advanceJakIfDue, viewJak } from './jakbox.js';",'const { JAK_GAMES, isJak, createJakMatch, actJak, advanceJakIfDue, viewJak } = globalThis.JakEngines;')
+.replace("import { routePocket, attachPocket } from './pocket.js';", '')
 .replace("import { DurableObject } from 'cloudflare:workers';",'const DurableObject = globalThis.BaseDO;')
 .replace('export default {','const worker = {')
 .replace('export class GameRoom','class GameRoom') + '\nglobalThis.exports={worker,GameRoom};';

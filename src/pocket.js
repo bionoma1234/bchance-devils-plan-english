@@ -27,7 +27,8 @@ function reject(message) {
 // room returns 409 before the upgrade so the Worker can retry in a fresh room.
 export async function routePocket(request, env) {
   const url = new URL(request.url), origin = request.headers.get('origin');
-  if (origin && origin !== url.origin) return httpError(403, 'Same-origin connections only.');
+  const protocol = url.protocol === 'wss:' ? 'https:' : url.protocol === 'ws:' ? 'http:' : url.protocol;
+  if (origin && origin !== protocol + '//' + url.host) return httpError(403, 'Same-origin connections only.');
   if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
     return httpError(426, 'WebSocket upgrade required.');
   }

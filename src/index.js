@@ -1,5 +1,6 @@
 import { createMatch, act, advanceIfDue, view } from './multiplayer.js';
 import { JAK_GAMES, isJak, createJakMatch, actJak, advanceJakIfDue, viewJak } from './jakbox.js';
+import { routePocket, attachPocket } from './pocket.js';
 import { DurableObject } from 'cloudflare:workers';
 
 const GAME_IDS = new Set(['heavy', 'roulette', 'poker', 'square', 'cube',...Object.keys(JAK_GAMES)]);
@@ -28,7 +29,6 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/health') return json({ ok: true, service: 'Devil’s Plan English Multiplayer' });
     if (url.pathname.startsWith('/api/pocket/')) {
-      const { routePocket } = await import('./pocket.js');
       return routePocket(request, env);
     }
 
@@ -72,7 +72,6 @@ export class GameRoom extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/pocket/')) {
-      const { attachPocket } = await import('./pocket.js');
       return attachPocket(this, request);
     }
     if (url.pathname === '/init' && request.method === 'POST') {

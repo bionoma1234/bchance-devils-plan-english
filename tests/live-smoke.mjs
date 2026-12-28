@@ -104,13 +104,16 @@ async function verifyPocket(site) {
   assert.equal(page.status, 200, 'Custom-domain Pocket Pals page must load');
   const html = await page.text();
   assert.match(html, /<title>Pocket Pals/);
-  assert.match(html, /src="app\.js"/);
+  assert.ok(html.includes('data-act="quick"') && (html.includes('/api/pocket/') || html.includes('src="app.js"')));
   console.log('LIVE OK ' + site + '/pocket-pals/');
 
   const sockets = [];
   function enter(action, name, kit) {
     const ws = new WebSocket(site.replace(/^http/, 'ws') + '/api/pocket/' + action);
     sockets.push(ws);
+    ws.addEventListener('error',e=>console.log('Pocket Pals transport',name,e.message,e.error?.message));
+    ws.addEventListener('open',()=>console.log('Pocket Pals socket open',name));
+    ws.addEventListener('close',e=>console.log('Pocket Pals socket closed',name,e.code,e.reason));
     const events = on(ws, 'message', { close:['close','error'] });
     const send = data => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
     ws.addEventListener('open', () => send({type:'hello', profile:{name,hero:kit,kit}, opts:{map:0,mode:0,level:1}}));
@@ -156,4 +159,8 @@ async function verifyPocket(site) {
     for (const ws of sockets) ws.close();
   }
 }
-await verifyPocket('https://games.bchance.co');
+// A new edge may still serve the prior revision for the first few seconds.
+await new Promise(resolve=>setTimeout(resolve,4000));
+const production = await Promise.allSettled([verifyPocket('https://games.bchance.co'),import('./pocket-live-browser.mjs')]);
+for(const result of production) if(result.status==='rejected')console.error(result.reason);
+assert.ok(production.every(result=>result.status==='fulfilled'),'Live Pocket Pals verification failed');

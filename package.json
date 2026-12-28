@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "deploy": "node tests/prepare-pocket.mjs",
     "test": "node tests/smoke-test.mjs && node tests/site-structure.mjs && node tests/poker-engine.mjs && node tests/multiplayer-engines.mjs && node tests/front-end-syntax.mjs && node tests/jakbox-engines.mjs && node tests/faker-game.mjs && node tests/pocket-sim.mjs && node tests/pocket-online.mjs && node tests/pocket-browser.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0",
-    "playwright-core": "^1.51.1"
+    "playwright-core": "^1.51.1",
+    "esbuild": "^0.25.12"
   }
 }
