@@ -7,7 +7,7 @@ The source for the **BChance Games** game library and its first playable collect
 | URL path | Purpose |
 | --- | --- |
 | `/` | BChance Games home and game catalog |
-| `/riftcourt/` | Riftcourt · 1v1 and 2v2 elemental arena. Preserves `?room=` codes when opening the dedicated game service. |
+| `/skyveil/` | Skyveil · 1v1 and 2v2 elemental arena. Also reachable at `/riftcourt/`. Preserves `?room=` codes when opening the dedicated game service. |
 | `/pocket-pals/` | Pocket Ops · 3v3 tactical shooter with matchmaking, private rooms and local bot battles |
 | `/devils-plan/` | Devil's Plan game selection and legacy beta lobby |
 | `/devils-plan/heavy-13/` | Reconstructed Heavy 13 vs computer |
@@ -158,6 +158,6 @@ Run `npm test` for simulation, matchmaking and regression tests. Set `CHROME_PAT
 
 ### Release readiness
 
-The post-deploy smoke test verifies both the Workers origin and `games.bchance.co` before opening test rooms. It checks the catalog, Riftcourt launcher and cover, JakBox, and Pocket Ops. The catalog and Riftcourt launcher carry the current commit stamp during deployment, so an older edge response cannot pass just because the page exists. Transient responses get a bounded retry window; persistent errors or stale commit stamps block the release check, and 4xx responses other than 404 fail immediately. Deployment preparation restores the original HTML in all three stamped pages, whether Wrangler succeeds or fails.
+The post-deploy smoke test verifies both the Workers origin and `games.bchance.co` before opening test rooms. It checks the catalog, Skyveil launcher and cover, JakBox, and Pocket Ops. The catalog and Skyveil launcher carry the current commit stamp during deployment, so an older edge response cannot pass just because the page exists. Transient responses get a bounded retry window; persistent errors or stale commit stamps block the release check, and 4xx responses other than 404 fail immediately. Deployment preparation restores the original HTML in all three stamped pages, whether Wrangler succeeds or fails.
 
-Run `node tests/release-readiness.mjs` for isolated propagation and room-link tests. Run `npm test` for the broader local regression suite; set `CHROME_PATH` to a working Chromium executable to include browser tests. Read-only live route check (does not create a room): `node --input-type=module -e "import {verifyReleasePages} from './tests/release-pages.mjs'; await verifyReleasePages(['https://games.bchance.co','https://bchance-devils-plan-english.bionoma1954.workers.dev'])"`. For Riftcourt, a successful catalog check is not evidence of guest role permissions or a synchronized game; verify an ordinary room invitation from a separate guest and finish a normal match before claiming live multiplayer.
+Run `node tests/release-readiness.mjs` for isolated propagation and room-link tests. Run `npm test` for the broader local regression suite; set `CHROME_PATH` to a working Chromium executable to include browser tests. Read-only live route check (does not create a room): `node --input-type=module -e "import {verifyReleasePages} from './tests/release-pages.mjs'; await verifyReleasePages(['https://games.bchance.co','https://bchance-devils-plan-english.bionoma1954.workers.dev'])"`. For Skyveil, a successful catalog check is not evidence of guest role permissions or a synchronized game; verify an ordinary room invitation from a separate guest and finish a normal match before claiming live multiplayer.

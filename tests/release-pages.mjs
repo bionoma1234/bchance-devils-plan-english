@@ -2,11 +2,11 @@
 // A Cloudflare upload may finish before every HTML asset reaches both edges.
 import assert from 'node:assert/strict';
 
-export const RIFTCOURT_URL = 'https://riftcourt-arena.brian3-kim.chatgpt.site/';
+export const SKYVEIL_URL = 'https://riftcourt-arena.brian3-kim.chatgpt.site/';
 export const releasePages = [
-  {path:'/', marker:'id="riftcourt"', stamp:'bchance-build'},
-  {path:'/riftcourt/', marker:RIFTCOURT_URL, stamp:'bchance-build'},
-  {path:'/riftcourt/cover.webp', image:true},
+  {path:'/', marker:'id="skyveil"', stamp:'bchance-build'},
+  {path:'/skyveil/', marker:SKYVEIL_URL, stamp:'bchance-build'},
+  {path:'/skyveil/cover.webp', image:true},
   {path:'/jakbox/', marker:'jak:faker'},
   {path:'/pocket-pals/', marker:'<title>Pocket Ops', stamp:'pocket-build'},
 ];
