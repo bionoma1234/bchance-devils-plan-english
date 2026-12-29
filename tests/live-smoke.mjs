@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyReleasePages } from './release-pages.mjs';
 const base=(process.env.JAKBOX_LIVE_BASE||'https://bchance-devils-plan-english.bionoma1954.workers.dev').replace(/\/$/,'');
 const origin=base.replace(/^http/,'ws');
 const timeout=12000;
@@ -11,8 +12,7 @@ async function verifyPage(path,expected){
  console.log('LIVE OK '+path+' ('+page.length+' bytes)');
 }
 assert.equal(typeof WebSocket,'function','Node 22+ WebSocket is required');
-await verifyPage('/','id="riftcourt"');
-await verifyPage('/riftcourt/','https://riftcourt-arena.brian3-kim.chatgpt.site/');
+await verifyReleasePages([...new Set([base,'https://games.bchance.co'])],{sha:process.env.GITHUB_SHA||''});
 await verifyPage('/jakbox/','Prompt Clash');
 await verifyPage('/jakbox/','jak:faker');
 console.log('LIVE STEP custom domain sixth-game check');
@@ -167,20 +167,6 @@ async function verifyPocket(site) {
   } finally {
     clearInterval(controls);
     for (const ws of sockets) ws.close();
-  }
-}
-// Check the deployed revision before starting either private room. A successful
-// upload can precede the edge rollout. Do not accept a previous build as a pass.
-if (process.env.GITHUB_SHA) {
-  const until = Date.now()+65000;
-  const stamp = '<meta name="pocket-build" content="'+process.env.GITHUB_SHA+'">';
-  for (;;) {
-    const res=await withTimeout(fetch('https://games.bchance.co/pocket-pals/',{headers:{'cache-control':'no-cache'}}),12000);
-    assert.equal(res.status,200);
-    if ((await res.text()).includes(stamp)) break;
-    assert.ok(Date.now()<until,'Expected Pocket Ops revision did not reach the custom domain');
-    console.log('Waiting for Pocket Ops to reach the live domain');
-    await new Promise(resolve=>setTimeout(resolve,3000));
   }
 }
 const production = await Promise.allSettled([verifyPocket('https://games.bchance.co'),import('./pocket-live-browser.mjs')]);
