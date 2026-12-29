@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 const dir='public/pocket-pals/',index=dir+'index.html';
 const html=readFileSync(index,'utf8');
 const version=process.env.GITHUB_SHA || '';
-const releasePages=['public/index.html','public/skyveil/index.html','public/riftcourt/index.html'].map(path=>({path,html:readFileSync(path,'utf8')}));
+const releasePages=['public/index.html','public/stonewake/index.html','public/skyveil/index.html','public/riftcourt/index.html'].map(path=>({path,html:readFileSync(path,'utf8')}));
 const page=/^[0-9a-f]{40}$/.test(version)
  ? html.replace('<head>','<head><meta name="pocket-build" content="'+version+'">')
  : html;

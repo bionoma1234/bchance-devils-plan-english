@@ -7,6 +7,7 @@ The source for the **BChance Games** game library and its first playable collect
 | URL path | Purpose |
 | --- | --- |
 | `/` | BChance Games home and game catalog |
+| `/stonewake/` | Stonewake v2.0 · single-player spellcraft. [Release history](/public/stonewake/releases/index.html) catalogs build 44 as v1.44. |
 | `/skyveil/` | Skyveil · 1v1 and 2v2 elemental arena. Also reachable at `/riftcourt/`. Preserves `?room=` codes when opening the dedicated game service. |
 | `/pocket-pals/` | Pocket Ops · 3v3 tactical shooter with matchmaking, private rooms and local bot battles |
 | `/devils-plan/` | Devil's Plan game selection and legacy beta lobby |

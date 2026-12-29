@@ -8,7 +8,7 @@ function fixture(path,version=sha){const p=releasePages.find(x=>x.path===path);r
 function sim(choose,opts={}){let clock=0;const calls=new Map(), logs=[];return {calls,logs,run:()=>verifyReleasePages(origins,{sha,deadlineMs:10,intervalMs:5,now:()=>clock,sleep:ms=>{clock+=ms},log:l=>logs.push(l),fetcher:async url=>{const n=(calls.get(url)||0)+1;calls.set(url,n);return choose(new URL(url),n)},...opts})}}
 {
  const s=sim((u,n)=>u.host==='worker.example'&&u.pathname==='/skyveil/'&&n===1?new Response('',{status:404}):u.host==='catalog.example'&&u.pathname==='/'&&n===1?fixture(u.pathname,old):fixture(u.pathname));await s.run();
- assert.equal(s.calls.get(origins[0]+'/skyveil/'),2);assert.equal(s.calls.get(origins[1]+'/'),2);assert.equal(s.calls.get(origins[0]+'/'),1);assert.equal(s.calls.size,10);assert.equal(s.logs.filter(l=>l.startsWith('LIVE OK')).length,10);
+ assert.equal(s.calls.get(origins[0]+'/skyveil/'),2);assert.equal(s.calls.get(origins[1]+'/'),2);assert.equal(s.calls.get(origins[0]+'/'),1);assert.equal(s.calls.size,origins.length*releasePages.length);assert.equal(s.logs.filter(l=>l.startsWith('LIVE OK')).length,origins.length*releasePages.length);
 }
 {
  const s=sim(u=>u.pathname==='/skyveil/'?new Response('',{status:404}):fixture(u.pathname));await assert.rejects(s.run,/Release readiness failed:[\s\S]*worker.example\/skyveil\/: HTTP 404[\s\S]*catalog.example\/skyveil\/: HTTP 404/);assert.equal(s.calls.get(origins[0]+'/skyveil/'),3);

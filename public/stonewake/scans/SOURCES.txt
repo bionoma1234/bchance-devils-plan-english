@@ -1,0 +1,36 @@
+Stonewake terrain relief
+
+These local files are unmodified 1K displacement maps from Poly Haven.
+Both contain 1024 by 1024 samples of 8-bit grayscale height data.
+Sample them as non-color data. Higher values indicate higher relief.
+
+Poly Haven releases both assets under CC0 1.0.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Cliff Side
+cliff-side.jpg, 210785 bytes, 1.83 m per tile
+Photography by Dario Barresi and James Ray Cock
+Processing by Jenelle van Heerden
+https://polyhaven.com/a/cliff_side
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_disp_1k.jpg
+SHA-256 ea5b276f7ecc84e0f8052229499d0db2af56907e26a66768509047fdff3507bd
+
+Cliff Side is part of the Namaqualand collection. Poly Haven describes
+the photogrammetry equipment and field scanning for that collection here.
+https://polyhaven.com/collections/namaqualand
+https://blog.polyhaven.com/namaqualand/
+
+Cobblestone 05
+cobble.jpg, 125660 bytes, 2.4 m per tile
+Rob Tuytel
+https://polyhaven.com/a/cobblestone_05
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_05/cobblestone_05_disp_1k.jpg
+SHA-256 f93e15231dcc3a40a47df1ff1a34e5027eaace0bcb6c6a88cc25b523efa391f0
+
+The 2018 Texture Haven launch describes the scanned material collection.
+The asset page does not specify the capture method for this individual map.
+https://80.lv/articles/texture-haven-free-pbr-textures-for-everyone
+
+3D assets from Poly Haven (https://polyhaven.com), free and CC0 thanks to donations.
+https://polyhaven.com/support-us
