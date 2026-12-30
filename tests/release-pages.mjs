@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 export const SKYVEIL_URL = 'https://riftcourt-arena.brian3-kim.chatgpt.site/';
 export const releasePages = [
   {path:'/', marker:'id="skyveil"', stamp:'bchance-build'},
-  {path:'/stonewake/', marker:'<title>Stonewake v2.0', stamp:'bchance-build'},
-  {path:'/stonewake/releases/', marker:'v1.44 · Grimoire fusions'},
+  {path:'/stonewake/', marker:'<title>Stonewake v2.1', stamp:'bchance-build'},
+  {path:'/stonewake/releases/', marker:'v2.1 · Three elements'},
   {path:'/skyveil/', marker:SKYVEIL_URL, stamp:'bchance-build'},
   {path:'/skyveil/cover.webp', image:true},
   {path:'/jakbox/', marker:'jak:faker'},

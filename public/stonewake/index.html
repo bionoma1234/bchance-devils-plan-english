@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><script>if(new URLSearchParams(location.search).has("practice"))location.replace("./bellwater.html"+location.search+location.hash)</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102538"><title>Stonewake v2.0 · The Grimoire</title><style>/* Harbor navigation and the hand-painted chart */
+<!DOCTYPE html><html lang="en"><head><script>if(new URLSearchParams(location.search).has("practice"))location.replace("./bellwater.html"+location.search+location.hash)</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102538"><title>Stonewake v2.1 · The Grimoire</title><style>/* Harbor navigation and the hand-painted chart */
 #isleEntry,#cover #skyEntry,#cover #sandbox{width:min(318px,calc(100vw - 46px));justify-content:space-between;padding:0 18px}
 #isleEntry{margin-top:clamp(10px,3vh,30px);height:55px;font-size:18px}
 #isleEntry span,#cover #skyEntry span{font:600 10px system-ui;letter-spacing:.075em;text-transform:uppercase}
@@ -1099,14 +1099,26 @@ body.boundSpell #hud #tally:has(#cycleFocus:not([hidden])) #count{display:none}
  #grimoire.mixing #gear button{padding:3px 0}
  #grimoire.mixing #craftClose{min-height:30px}
 }
-</style><meta name="game-version" content="2.0"><link rel="modulepreload" href="./magic-T4VKY2AB.js"><link rel="modulepreload" href="./magic-7LR3JYRX.js"></head><body>
+
+#mixSlots{grid-template-columns:1fr .7em 1fr .84fr}
+#mixSlots.triple{grid-template-columns:repeat(3,minmax(0,1fr)) 42px}
+#mixSlots.triple>span,#grimoire #mixSlots button[hidden]{display:none}
+#grimoire #mixSlots #addRune{font:600 14px system-ui;color:#ffe2a0;background:#493824;border:1px solid #dab66e}
+#grimoire #mixSlots.triple #addRune{font-size:22px}
+@media(max-width:720px),(max-height:650px){
+ #grimoire #mixSlots.triple button{font-size:14px;gap:3px}
+ #grimoire #mixSlots.triple button svg{width:17px}
+ #grimoire.mixing #recitalWord{font-size:12px}
+}
+@media(max-width:370px){#grimoire #mixSlots.triple button svg{display:none}}
+</style><meta name="game-version" content="2.1"><link rel="modulepreload" href="./magic-B6WBLKCY.js"><link rel="modulepreload" href="./magic-7LR3JYRX.js"></head><body>
 <main><canvas tabindex="0" aria-label="Destructible harbor. Drag to look. Hold still and release to cast, or tap Gather then Release for high spells."></canvas><canvas id="casting" aria-hidden="true"></canvas>
 <header id="top">
- <div class="logotype"><i id="emblem"></i><span>Stonewake</span><small id="build">v2.0</small></div>
+ <div class="logotype"><i id="emblem"></i><span>Stonewake</span><small id="build">v2.1</small></div>
  <nav>
   <button id="craftOpen" aria-label="Grimoire" title="Grimoire · K" aria-haspopup="dialog" aria-keyshortcuts="K" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6q6-1 10 3 4-4 10-3v13q-6-1-10 2-4-3-10-2zM12 9v12"/><path fill="currentColor" stroke="none" d="M12 0q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4"/><path d="M4 10l5 1.5m-5 2L9 15m6-3.5 5-1.5m-5 5 5-1.5"/></svg><span>Grimoire</span><kbd>K</kbd></button>
   <button id="openBook" disabled aria-keyshortcuts="B" aria-haspopup="dialog">Field book <kbd>B</kbd></button>
-  <a class="lobby" href="./bellwater.html?build=2.0">Bellwater Reach <span aria-hidden="true">↗</span></a>
+  <a class="lobby" href="./bellwater.html?build=2.1">Bellwater Reach <span aria-hidden="true">↗</span></a>
   <button id="settings" disabled class="lobby" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M2 6h7m4 0h9M2 12h12m4 0h4M2 18h3m4 0h13"/><circle cx="11" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg></button>
   <button id="soundToggle" disabled aria-label="Spell sounds" aria-pressed="true" title="Mute spell sounds">
    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9H7L12 5V19L7 15H3Z"/><path class="notes" d="M15.5 9Q18.5 12 15.5 15M18.5 6Q25 12 18.5 18"/><path class="muted" d="M16 9L22 15M22 9L16 15"/></svg><span>Sound on</span>
@@ -1117,9 +1129,9 @@ body.boundSpell #hud #tally:has(#cycleFocus:not([hidden])) #count{display:none}
 </header>
 <section id="brief">
  <div id="cover">
-  <div class="eyebrow"><i></i> Windward Isle　·　36 spells + 28 fusions</div>
+  <div class="eyebrow"><i></i> Windward Isle　·　36 spells · 84 fusions</div>
   <h1>Spell<em>craft</em></h1>
-  <p>Fuse two elements, choose a casting focus and try your new power in the harbor.</p>
+  <p>Mix two or three elements in the Grimoire. Choose a focus and try your spell in the harbor.</p>
   <div id="tideMarks" aria-hidden="true"></div>
   <button id="makeSpell" class="gold" aria-haspopup="dialog" disabled>Fuse elements <span>Grimoire ↗</span></button>
   <button id="sandbox" aria-label="Play sandbox" disabled>Play sandbox <span>Skyways ↗</span></button>
@@ -1169,7 +1181,7 @@ body.boundSpell #hud #tally:has(#cycleFocus:not([hidden])) #count{display:none}
   <button id="enter" disabled>Preparing harbor…</button>
   <button id="gate" disabled>Gate drill</button>
   <button id="duel" disabled>Duel the keeper</button>
-  <a href="./bellwater.html?build=2.0">Bellwater Reach ↗</a><a href="./courtyard.html?build=2.0">Courtyard ↗</a><a href="/#stonewake">Games of BChance ↗</a><a href="./releases/">Release history ↗</a>
+  <a href="./bellwater.html?build=2.1">Bellwater Reach ↗</a><a href="./courtyard.html?build=2.1">Courtyard ↗</a><a href="/#stonewake">Games of BChance ↗</a><a href="./releases/">Release history ↗</a>
  </div>
 </dialog>
 <dialog id="camera" class="panel" aria-label="Harbor photograph">
@@ -1218,4 +1230,4 @@ body.boundSpell #hud #tally:has(#cycleFocus:not([hidden])) #count{display:none}
 <div class="leafFoot"><div class="bind"><label for="bookSlot">Bind to</label><select id="bookSlot"></select></div><button id="bookEquip"></button>
 <div class="turn"><button id="prevPage" aria-label="Previous spell">←</button><button id="nextPage" aria-label="Next spell">→</button></div></div>
 </article></div></div></dialog>
-</main><script type="module" src="./isle-5H5YP45K.js"></script></body></html>
+</main><script type="module" src="./isle-3NTEMHSF.js"></script></body></html>
