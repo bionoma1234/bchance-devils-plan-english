@@ -25,7 +25,7 @@ function reset(){
  for(const id in sticks)stick(id,null);
 }
 function stick(id,ev){
- const s=sticks[id],el=$(id),d=el.offsetWidth*.32||1;
+ const s=sticks[id],el=$(id),d=s.radius||1;
  if(!ev){s.pid=null;s.x=s.y=0}
  else{
   const dx=ev.clientX-s.ox,dy=ev.clientY-s.oy,l=Math.max(d,Math.hypot(dx,dy));
@@ -104,9 +104,9 @@ battle.addEventListener('pointerdown',ev=>{
  }
  battle.setPointerCapture(ev.pointerId);
  if(ev.pointerType==='mouse'){trigger=pulse=true;mouse=ev;return}
- const id=ev.clientX<innerWidth/2?'move':'shoot',s=sticks[id],r=$(id).getBoundingClientRect();
+ const id=ev.clientX<active.view.width/2?'move':'shoot',s=sticks[id],r=$(id).getBoundingClientRect();
  if(s.pid!=null)return;
- s.pid=ev.pointerId;mouse=null;
+ s.pid=ev.pointerId;s.radius=r.width*.32||1;mouse=null;
  s.ox=r.left+r.width/2;s.oy=r.top+r.height/2;
  if(Math.hypot(s.ox-ev.clientX,s.oy-ev.clientY)>r.width*.7){s.ox=ev.clientX;s.oy=ev.clientY}
  if(id==='shoot')pulse=true;
@@ -147,7 +147,24 @@ window.addEventListener('blur',reset);
 document.addEventListener('visibilitychange',()=>{
  reset();if(document.hidden&&allowed()&&active.local)active.menu();
 });
-window.addEventListener('resize',()=>{if(active){reset();active.resize()}});
+// Browser chrome, rotation and fullscreen can generate several resize events
+// together. Sample layout once per frame, only reallocating a changed buffer.
+let resizeFrame=0;
+function resizeSoon(){
+ if(!active||resizeFrame)return;
+ resizeFrame=requestAnimationFrame(()=>{
+  resizeFrame=0;
+  if(!active)return;
+  if(size(active)){
+   reset();
+   if(active.paused)paint(active,active.paused,.15);
+  }
+ });
+}
+window.addEventListener('resize',resizeSoon);
+window.addEventListener('pocketscreen',resizeSoon);
+window.visualViewport?.addEventListener('resize',resizeSoon);
+if(window.ResizeObserver)new ResizeObserver(resizeSoon).observe(battle);
 function controls(){
  const pressed=(a,b)=>+(keys.has(a)||keys.has(b)),s=sticks.shoot;
  let x=sticks.move.x+pressed('KeyD','ArrowRight')-pressed('KeyA','ArrowLeft'),
@@ -161,12 +178,24 @@ function controls(){
 }
 function size(m){
  const w=battle.clientWidth,h=battle.clientHeight;
- const dpr=Math.min(2,window.devicePixelRatio||1,Math.sqrt(2200000/(w*h)));
- canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
- const portrait=w<h;
- const normal=portrait?Math.max(w/670,Math.min(w/490,h*.70/H)):Math.max(w/W,h/H)*1.16;
+ if(!w||!h)return false;
+ const screen=document.documentElement.dataset.screen;
+ const dpr=Math.min(2,window.devicePixelRatio||1,Math.sqrt((touch?1740000:2200000)/(w*h)));
+ const prev=m.view;
+ if(prev&&w===prev.width&&h===prev.height&&dpr===prev.dpr&&prev.screen===screen)return false;
+ const cw=Math.round(w*dpr),ch=Math.round(h*dpr);
+ if(canvas.width!==cw)canvas.width=cw;
+ if(canvas.height!==ch)canvas.height=ch;
+ const portrait=w<h,expanded=screen!=='window';
  const wide=Math.min(w/W,h/H);
- m.view={width:w,height:h,dpr,portrait,normal,wide,scale:wide,x:0,y:0};
+ const normal=portrait?(expanded?Math.min(w/385,h/H):Math.max(w/670,Math.min(w/490,h*.70/H))):Math.max(w/W,h/H)*(expanded?1.08:1.16);
+ const scale=prev?prev.scale/prev.normal*normal:wide;
+ const top=$('pause').getBoundingClientRect().bottom+9;
+ const bottom=touch?h-$('move').getBoundingClientRect().top+8:0;
+ m.view={width:w,height:h,dpr,portrait,normal,wide,scale,screen,expanded,top,bottom,
+  cx:prev?.cx,cy:prev?.cy,x:0,y:0};
+ m.radarAt=0;
+ return true;
 }
 function camera(m,p,dt,now){
  const v=m.view;
@@ -183,11 +212,17 @@ function camera(m,p,dt,now){
  v.cx=v.cx==null?tx:v.cx+(tx-v.cx)*k;
  v.cy=v.cy==null?ty:v.cy+(ty-v.cy)*k;
  v.x=width>W?(W-width)/2:clamp(v.cx-width/2,0,W-width);
- v.y=height>H?(H-height)/2+(v.portrait&&touch?Math.min(38,(height-H)*.11):0):clamp(v.cy-height/2,0,H-height);
+ // In tall fullscreen layouts, pan the desk under the HUD so the player
+ // stays above both thumbsticks, even at the bottom spawn-side corners.
+ if(v.portrait&&v.expanded&&touch&&!zoomOut){
+  const top=v.top/v.scale,bottom=v.bottom/v.scale;
+  const lo=-top,hi=H-height+bottom;
+  v.y=lo>hi?(lo+hi)/2:clamp(v.cy-height/2+(bottom-top)/2,lo,hi);
+ }else v.y=height>H?(H-height)/2+(v.portrait&&touch?Math.min(38,(height-H)*.11):0):clamp(v.cy-height/2,0,H-height);
  v.w=width;v.h=height;
  const u=v.scale*v.dpr;
  c.setTransform(u,0,0,u,-v.x*u,-v.y*u);
- if(width>W||height>H){
+ if(width>W||height>H||v.y<0||v.y+height>H){
   c.fillStyle='#09131c';c.fillRect(v.x-2,v.y-2,width+4,height+4);
  }
 }
@@ -296,6 +331,17 @@ function update(m,s){
  m.previous=m.current;m.current=s;m.lastSnap=now;
  if(s.winner!==null&&active===m){m.stop();m.finish(s,m.slot)}
 }
+function paint(m,now,dt){
+ const s=blend(m,now),p=s.players[m.slot];
+ camera(m,p,dt,now);
+ draw(c,s,m.opts,m.slot,s.t,m.background);
+ if(aim!==null)preview(m,p);
+ // Simulation ticks are at most 30 Hz. Keep camera and sprites fluid while
+ // avoiding repeated DOM writes at the panel's full 60–120 Hz refresh rate.
+ if(now>=m.hudAt||s.t!==m.hudTick||dt===0){
+  hud(m,s,now);m.hudTick=s.t;m.hudAt=now+50;
+ }
+}
 function frame(m,now){
  if(active!==m||m.paused)return;
  const dt=clamp((now-m.last)/1000,0,.15);m.last=now;
@@ -309,11 +355,7 @@ function frame(m,now){
  }else if(!m.local&&now-m.sent>=38){
   m.send(controls());m.sent=now;
  }
- const s=blend(m,now),p=s.players[m.slot];
- camera(m,p,dt,now);
- draw(c,s,m.opts,m.slot,s.t,m.background);
- if(aim!==null)preview(m,p);
- hud(m,s,now);
+ if(!document.hidden)paint(m,now,dt);
  m.raf=requestAnimationFrame(time=>frame(m,time));
 }
 export function play({profile,opts,snap,slot=0,seconds=3,background,send,finish,menu}){
@@ -322,8 +364,8 @@ export function play({profile,opts,snap,slot=0,seconds=3,background,send,finish,
  if(!snap){game=createGame(opts);setPlayer(game,slot,profile);snap=snapshot(game)}
  const now=performance.now();
  const m=active={opts,slot,background,local:!!game,game,current:snap,send,finish,menu,last:now,begin:now+seconds*1000,sent:0,acc:0,hitUntil:0,pingUntil:0,
-  pullback:0,radarAt:0,lastEffect:0,lastKO:-10,streak:0,wide:false,
-  resize:()=>size(m),update:s=>update(m,s),
+  pullback:0,hudAt:0,radarAt:0,lastEffect:0,lastKO:-10,streak:0,wide:false,
+  update:s=>update(m,s),
   pause(){reset();if(m.local){cancelAnimationFrame(m.raf);m.paused=performance.now()}},
   resume(){if(!m.paused)return;m.last=performance.now();m.begin+=m.last-m.paused;m.paused=0;frame(m,m.last)},
   stop(){cancelAnimationFrame(m.raf);active=null;reset()}

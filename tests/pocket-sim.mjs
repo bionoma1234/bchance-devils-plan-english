@@ -239,6 +239,46 @@ assert.equal(cleanOptions({map:3,walls:Array(1000).fill(box)}).walls.length,12);
   assert.ok(game.players.every(p=>p.id===p.unit),'No allied bots leaves all seats unchanged');
 }
 
+// On an open lane, difficulty controls only the bot's movement. An ordinary
+// player keeps full movement, weapon cadence and 90 s clock in all three.
+for(const [level,pace] of [.52,.79,1].entries()){
+  const game=arena(0,{level});
+  setPlayer(game,0,null);
+  const [bot,,human]=game.players;
+  tick(game,30,[{},{},{x:1,fire:true,a:0}]);
+  assert.ok(Math.abs(bot.x-80-208*pace)<.01,'Bot movement follows the selected level');
+  assert.ok(Math.abs(human.x-80-208)<.01);
+  assert.equal(human.ammo,KITS[0].mag-8);
+  assert.equal(game.remaining,89);
+}
+// Repeat an SMG engagement at the same range. A shielded target lets the
+// tests measure bot reaction and sustained pressure independently of KOs.
+const shotsByLevel=[];
+for(const [level,reaction] of [.78,.36,.12].entries()){
+  let shots=0;
+  for(let seed=0;seed<8;seed++){
+    const game=arena(0,{map:0,level});
+    game.seed+=seed*137;
+    setPlayer(game,0,null);
+    const [bot,target]=game.players;
+    place(bot,110,360); place(target,340,360);
+    bot.gearCd=bot.cd=target.guard=10;
+    let first=0;
+    for(let i=0;i<150;i++){
+      const ammo=bot.ammo;
+      step(game,[]);
+      if(bot.ammo<ammo){
+        first||=game.t;
+        shots++;
+      }
+    }
+    assert.ok(first>=reaction && first<4,'The bot reacts after a delay and still engages');
+  }
+  shotsByLevel.push(shots);
+}
+assert.ok(shotsByLevel[0] < .8*shotsByLevel[1] && shotsByLevel[1] < shotsByLevel[2],
+  'Easier bots leave more room between attacks');
+
 // Regression for corner steering on narrow presets and live capture courses.
 const kits=new Set();
 const uses=new Set();

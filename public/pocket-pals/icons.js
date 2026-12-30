@@ -10,6 +10,7 @@ const paths={
  help:'<circle cx="12" cy="12" r="9.5"/><path d="M8.8 9a3.2 3 0 1 1 4.5 2.4c-1 .6-1.3 1-1.3 2M12 17v.1"/>',
  sound:'<path d="M4 9H2v6h4l6 5V4L6 9H4Z" fill="currentColor"/><path d="M16 9q3 3 0 6M19 5q7 7 0 14"/>',
  mute:'<path d="M4 9H2v6h4l6 5V4L6 9H4Z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6"/>',
+ shrink:'<path d="M3 8h5V3M16 3v5h5M3 16h5v5M21 16h-5v5"/>',
  full:'<path d="M3 9V4h6M15 4h6v5M3 15v5h6M21 15v5h-6"/>',
  left:'<path d="M14 5l-7 7 7 7"/>',
  swap:'<path d="M3 8h17l-4-4M21 16H4l4 4"/>',

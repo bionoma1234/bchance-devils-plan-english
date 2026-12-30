@@ -3,7 +3,7 @@ import {drawMap,drawHero} from './render.js';
 import {W,H,HEROES,KITS,MAPS,MODES,cleanOptions} from './sim.js';
 const $=s=>document.getElementById(s);
 for(const i of document.querySelectorAll('[data-icon]'))i.innerHTML=icon(i.dataset.icon);
-if(document.fullscreenEnabled)document.querySelector('[data-act=full]').hidden=false;
+import {toggleScreen,screenControls} from './display.js';
 function paintPal(canvas,hero,kit) {
  const c=canvas.getContext('2d'),size=canvas.width;
  c.save();c.clearRect(0,0,size,size);c.translate(size*.5,size*.95);c.scale(size/152,size/152);drawHero(c,hero,kit);c.restore();
@@ -131,6 +131,8 @@ function help(){
  '<p><b>Elimination</b> · First squad to 12 KOs wins.<br><b>Hardpoint</b> · Control the center for 30 seconds total. High score wins at time.</p>'+
  '<div class="helpgrid"><h3>Touch</h3><p>Move with the left stick. Hold the right stick for assisted fire or drag to aim. Tap ammo to reload and the radar to zoom.</p></div>'+
  '<div class="helpgrid"><h3>Keyboard &amp; mouse</h3>'+[['Move','WASD / Arrows'],['Aim and fire','Click'],['Assisted fire','Hold F'],['Reload','R'],['Kit skill','Space'],['Gear wheel','E'],['Switch operator','Tab'],['Overview','V']].map(([key,val])=>'<div class="line">'+key+'<kbd>'+val+'</kbd></div>').join('')+'</div>'+
+ '<p><b>Fullscreen</b> · Tap the expand icon or use the match menu. Double-tap the top-right corner to exit. Going Home exits fullscreen and pauses solo play. Online matches keep running.</p>'+
+ '<p class="notes">On iPhone, Safari’s Page Menu lets you hide the toolbar. For a borderless launch, choose Share → Add to Home Screen → Open as Web App.</p>'+
  '<p><b>Gear</b> · Pick smoke or frag, then tap the landing spot or use Auto throw. Recon reveals enemies in smoke. Mines arm where you stand. The wheel slows solo rounds only.</p>'+
  '<p><b>Switch</b> · Take over a living bot on your squad, including its weapon. This also happens automatically when you go down.</p>'+
  '<p class="notes">Quick Play pairs people on the same map and mode. Bots fill empty slots after 10 seconds. The first player sets the Live Capture layout.</p>'+actions(act('back','Got it','gold')));
@@ -208,8 +210,10 @@ function pause(){
  const kit=KITS[match.current.players[match.slot].kit];
  openPage('pause',match.local?'Paused':'Match menu',
  '<p>'+(match.local?'Round suspended.':'The online round keeps running.')+'</p>'+
+ '<div class="screenRow">'+act('full','Fullscreen','wide','full')+'<small id="screenNote"></small></div>'+
  '<p class="notes">'+kit.gun+' · '+kit.desc+'</p>'+freezeButton()+
  actions(act('home','Leave')+act('sound',audible()?'Mute':'Sound on','lilac')+act('resume','Resume','gold')),'resume');
+ screenControls();
 }
 function resume(){closePanel();match?.resume()}
 function finish(s,slot){
@@ -220,11 +224,11 @@ function finish(s,slot){
  '<h3 class="scoreline"><span>'+s.scores[0]+'</span> – <span>'+s.scores[1]+'</span></h3>'+
  teams(s.players,slot,true)+actions(act('home','Home')+(kind==='practice'?act('practice','Play again','gold','play'):kind==='quick'?act('quick','Queue again','gold'):act('rooms','Friends','aqua','friends'))),'home');
 }
-function action(id,i,btn){
+function action(id,i,btn,event){
  const page=panel.dataset.page;
  switch(id){
  case 'full':
-  (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>tell('Full screen unavailable here.'));break;
+  toggleScreen(btn,event);break;
  case 'sound':
   toggleSound();sync();
   if(page==='pause')btn.textContent=audible()?'Mute':'Sound on';break;
@@ -264,7 +268,7 @@ document.addEventListener('click',e=>{
  const btn=e.target.closest('[data-act]');
  if(!btn)return;
  unlock();if(btn.dataset.act!=='sound')sound('click',.6);
- action(btn.dataset.act,Number(btn.dataset.i),btn);
+ action(btn.dataset.act,Number(btn.dataset.i),btn,e);
 });
 window.addEventListener('pagehide',()=>{disconnect();cam.shutdown()});
 window.addEventListener('pageshow',e=>{if(e.persisted)home()});

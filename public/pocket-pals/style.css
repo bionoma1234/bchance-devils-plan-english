@@ -380,3 +380,69 @@ header{position:absolute;top:max(3.6vh,var(--top));left:max(var(--left),3vw);rig
  #panel .tile i{padding:4px;font-size:12px}
  #panel .solid{font-size:17px;padding-inline:7px}
 }
+
+/* Use device pixels up to the screen edge, with controls inside the cutouts. */
+html:fullscreen{background:#050e18}
+html[data-screen=fit] :is(#home,#battle){height:100vh;height:100dvh;bottom:auto}
+html[data-screen=fit] #home .art{inset:0}
+@media(orientation:portrait){
+ html[data-screen=fit] #home .art{bottom:19%;background-position:70% 42%}
+}
+#battle{--edgeButton:clamp(36px,11vw,44px)}
+#battle :is(#pause,#screenCorner){top:var(--yt);width:var(--edgeButton);height:var(--edgeButton)}
+#battle #pause{right:calc(var(--xr) + var(--edgeButton) + 6px)}
+#battle #screenCorner{right:var(--xr);z-index:5;touch-action:manipulation;-webkit-touch-callout:none}
+#screenCorner:before,#home [data-act=full]:before{content:"";position:absolute;inset:-2px}
+#home [data-act=full]{position:relative}
+html:not([data-screen=window]) :is(#screenCorner,#home [data-act=full]){color:var(--lime);border-color:#c4ff3090}
+/* The hit area extends all the way to the far corner even with a notch. */
+html:not([data-screen=window]) #screenCorner:before{
+ top:calc(-1 * var(--yt) - 4px);right:calc(-1 * var(--xr) - 4px);bottom:-6px;left:-3px
+}
+html:not([data-screen=window]) #home [data-act=full]:before{
+ top:calc(-1 * max(var(--top),4vh) - 4px);right:calc(-1 * max(var(--right),5vw) - 4px)
+}
+html:not([data-screen=window]) #screenCorner:after{
+ content:"×2";position:absolute;bottom:-4px;right:-3px;
+ background:var(--lime);color:#0a1420;font:800 10px/1 var(--mono);padding:2px 3px;border-radius:2px
+}
+#battle #screenCorner:active{transform:none;background:#20384d}
+#battle #feed{top:calc(var(--yt) + var(--edgeButton) + 6px)}
+@media(orientation:landscape){
+ #intel{right:calc(var(--xr) + 2 * var(--edgeButton) + 12px)}
+}
+@media(orientation:landscape) and (max-width:700px){
+ #intel{top:calc(var(--yt) + 56px);right:50%;transform:translateX(50%);padding:4px 8px}
+}
+@media(max-width:355px){
+ #battle{--xr:max(2vw,var(--right))}
+ #score{font-size:16px}
+ #goal{top:calc(var(--yt) + 24.5px)}
+}
+#screenTip{
+ position:fixed;z-index:12;top:calc(max(4vh,var(--top)) + 52px);right:max(var(--right),3vw);
+ width:max-content;max-width:min(330px,94vw);padding:10px 14px;pointer-events:none;
+ border-left:3px solid var(--lime);border-radius:2px;background:#09131df5;
+ box-shadow:0 5px 18px #0006;font:14px/1.4 Arial,sans-serif;text-align:left
+}
+#panel .screenRow{margin-block:13px}
+#panel .screenRow button{font-size:18px;min-height:44px}
+#panel .screenRow button svg{color:var(--lime)}
+#screenNote{display:block;font:13px/1.4 Arial,sans-serif;color:var(--copy);margin-top:7px}
+#appBar{display:none}
+html.installed[data-screen=window]{--bar:calc(40px + var(--bottom))}
+html.installed[data-screen=window] :is(#home,#battle){bottom:var(--bar);--bottom:0px}
+html.installed[data-screen=window] #appBar{
+ display:flex;align-items:center;justify-content:space-between;position:fixed;
+ inset:auto 0 0;height:var(--bar);padding:0 max(16px,var(--right)) var(--bottom) max(16px,var(--left));
+ font:700 17px var(--type);color:#ccd8e4;background:#101e2c;border-top:1px solid #baccdc5e;
+ letter-spacing:.06em;text-transform:uppercase
+}
+#appBar button{display:flex;align-items:center;gap:7px;color:var(--lime);text-transform:uppercase;height:40px}
+@media(max-height:490px){
+ #panel[data-page=pause] .dialogHead{margin-bottom:7px;padding-bottom:8px}
+ #panel .screenRow{display:flex;align-items:center;gap:12px;margin-block:7px}
+ #panel .screenRow button{max-width:175px}
+ #screenNote{margin-top:0;font-size:12px}
+ #panel[data-page=pause] .actions{margin-top:10px}
+}

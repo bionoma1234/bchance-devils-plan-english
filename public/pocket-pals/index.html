@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080f17">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pocket Ops">
+<link rel="manifest" href="game.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="app-180.png">
 <meta name="description" content="Lead a squad of miniature operators. Play a quick 3v3, challenge friends or turn your own tabletop into a Pocket Ops arena.">
 <meta property="og:image" content="https://games.bchance.co/pocket-pals/cover.webp">
 <title>Pocket Ops · BChance Games</title>
@@ -22,7 +28,7 @@
     <div class="tools">
       <button aria-label="How to play" data-act="help" class="round"><i data-icon="help"></i></button>
       <button aria-label="Sound" data-act="sound" class="round"><i data-icon="sound"></i></button>
-      <button aria-label="Full screen" data-act="full" class="round" hidden><i data-icon="full"></i></button>
+      <button aria-label="Fullscreen" data-act="full" class="round"><i data-icon="full"></i></button>
     </div>
   </header>
   <div class="command">
@@ -52,6 +58,7 @@
   <canvas id="desk"></canvas>
   <div id="score"><span id="blue"></span><strong id="clock"></strong><span id="pink"></span></div>
   <div id="goal"></div>
+  <button id="screenCorner" class="round" aria-label="Fullscreen" data-act="full"></button>
   <button id="pause" class="round" aria-label="Match menu" data-act="pause"><i data-icon="pause"></i></button>
   <div id="status">
     <b id="unit"></b><span><i data-icon="Heal"></i><strong id="health"></strong></span><div id="hp"></div>
@@ -74,6 +81,8 @@
   <div id="aimBar" hidden><button id="assist"></button><button id="abort" aria-label="Cancel aim"><i data-icon="close"></i></button></div>
 </section>
 <dialog id="panel" aria-labelledby="panelTitle"></dialog>
+<div id="appBar">Pocket Ops <button data-act="full" class="solid"></button></div>
+<div id="screenTip" role="status" hidden></div>
 <div id="toast" role="status" hidden></div>
 <noscript>Turn on JavaScript to play Pocket Ops.</noscript>
 </body></html>

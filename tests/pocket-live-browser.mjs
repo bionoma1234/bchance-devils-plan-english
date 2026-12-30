@@ -31,5 +31,17 @@ try {
  await a.waitForSelector('.team:last-child .seat:not(.open)');
  await a.locator('[data-act=start]').tap();
  await Promise.all([a,b].map(page=>page.waitForFunction(()=>/^1:2/.test(document.getElementById('clock').textContent))));
- console.log('PASS LIVE: Pocket Ops private game in two mobile Chrome contexts');
+ // Exercise the live bundle inside a private match. The shared game clock
+ // must continue advancing while a participant uses the display settings.
+ const clock=await b.locator('#clock').textContent();
+ await a.locator('#pause').tap();
+ const full=a.locator('#panel [data-act=full]');
+ await full.tap();
+ await a.waitForFunction(()=>['native','fit'].includes(document.documentElement.dataset.screen));
+ await full.tap();
+ await a.waitForFunction(()=>document.documentElement.dataset.screen==='window');
+ await a.locator('[data-act=resume]').tap();
+ await Promise.all([a,b].map(page=>page.waitForFunction(before=>
+  document.getElementById('clock').textContent!==before && !document.getElementById('battle').hidden,clock)));
+ console.log('PASS LIVE: Pocket Ops private game in two mobile Chrome contexts with fullscreen and exit during play');
 }finally{await browser.close()}

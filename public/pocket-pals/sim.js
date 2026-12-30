@@ -46,6 +46,16 @@ export const MAPS = [
 ];
 const BOT_NAMES = ['Rook','Cross','Ghost','Atlas','Bolt','Iris'];
 const BOT_KITS = [[0,1,2],[1,3,0],[3,2,1],[2,0,3]];
+// Only the AI uses these pacing values. Plan and reaction are seconds,
+// pace is a fraction of normal movement and error is in radians.
+const BOT_LEVELS = [
+  { pace:.52, plan:.43, reaction:.78, strafe:.28, lead:.12, error:.26,
+    shoot:.68, skill:.23, gear:.14, intervalScale:1.22, pause:.07 },
+  { pace:.79, plan:.26, reaction:.36, strafe:.58, lead:.50, error:.125,
+    shoot:.86, skill:.52, gear:.40, intervalScale:1.08, pause:.019 },
+  { pace:1, plan:.14, reaction:.12, strafe:.95, lead:.94, error:.038,
+    shoot:.98, skill:1, gear:.85, intervalScale:1, pause:0 },
+];
 const clamp = (v,lo,hi) => Math.max(lo,Math.min(v,hi));
 const valid = (n,max,fallback=0) => Number.isInteger(n) && n>=0 && n<=max ? n : fallback;
 const length = (x,y) => Math.sqrt(x*x+y*y);
@@ -358,6 +368,12 @@ function useSkill(g,p,x,y) {
 function shoot(g,p) {
   const k=KITS[p.kit];
   p.delay=k.interval;
+  // Leave a gap between trigger pulls. Keep it on the AI so taking over a
+  // bot gives the human their normal fire rate immediately.
+  if(p.bot) {
+    const tuning=BOT_LEVELS[g.opts.level];
+    p.ai.nextShot=g.t+k.interval*tuning.intervalScale+tuning.pause;
+  }
   p.recoil=1;
   p.protect=0;
   if(--p.ammo===0) p.reload=k.reload;
@@ -431,11 +447,11 @@ function lead(g,p,q,amount) {
 }
 
 function botInput(g,p,dt) {
-  const level=g.opts.level, expert=level===2, k=KITS[p.kit];
-  const ai=p.ai ||= {think:0,focused:0,enemy:null,side:p.id%3===0?-1:1,turn:g.t+.5,go:null,aimError:0};
+  const level=g.opts.level, tuning=BOT_LEVELS[level], expert=level===2, k=KITS[p.kit];
+  const ai=p.ai ||= {think:0,focused:0,nextShot:0,enemy:null,side:p.id%3===0?-1:1,turn:g.t+.5,go:null,aimError:0};
   ai.think-=dt;
   if(ai.think<=0) {
-    ai.think=[.36,.22,.14][level]*(.86+.28*rng(g));
+    ai.think=tuning.plan*(.86+.28*rng(g));
     if(g.t>ai.turn){
       ai.turn=g.t+.47+rng(g)*.65;
       ai.side*=-1;
@@ -443,8 +459,8 @@ function botInput(g,p,dt) {
     const q=closest(g,p,true,expert);
     if(q!==ai.enemy) ai.focused=0;
     ai.enemy=q;
-    ai.aimError=(rng(g)*2-1)*[.26,.115,.038][level];
-    ai.shoot=rng(g)<[.66,.9,.98][level];
+    ai.aimError=(rng(g)*2-1)*tuning.error;
+    ai.shoot=rng(g)<tuning.shoot;
     const enemy=q || closest(g,p,false);
     let goal=null;
     const distance=q?dist(q,p):Infinity;
@@ -460,17 +476,20 @@ function botInput(g,p,dt) {
       goal=ai.lastSeen;
     }
     ai.go=goal ? nextPoint(g,p,goal) : null;
+    // New contacts get the same reaction window before a grenade or
+    // knockback as before gunfire. Easy rolls defensively instead of rushing.
+    const attackReady=expert || ai.focused>=tuning.reaction;
     ai.skill=false;
-    if(p.cd===0 && rng(g)<[.26,.6,1][level]){
-      if(p.kit===0) ai.skill=!!q && (distance>k.ideal+140 || p.hp<55);
+    if(p.cd===0 && rng(g)<tuning.skill){
+      if(p.kit===0) ai.skill=!!q && ((level>0 && distance>k.ideal+140) || p.hp<55);
       if(p.kit===1) ai.skill=g.players.some(a=>a.team===p.team && a.hp>0 && a.hp<=60 && dist(p,a)<170);
       if(p.kit===2) ai.skill=!!q && p.protect<=0 && (p.hp<78 || distance<300 || expert);
-      if(p.kit===3) ai.skill=!!q && distance<200;
+      if(p.kit===3) ai.skill=!!q && attackReady && distance<200;
     }
     ai.gear=false;
-    if(p.gearCd<=0 && g.t>1.5 && rng(g)<[.17,.48,.85][level]) {
+    if(p.gearCd<=0 && g.t>1.5 && rng(g)<tuning.gear) {
       if(p.gear===0) ai.gear=!!q && distance>120 && (p.hp<48 || p.reload>.3);
-      if(p.gear===1) ai.gear=!!q && distance<410 && distance>100;
+      if(p.gear===1) ai.gear=!!q && attackReady && distance<410 && distance>100;
       if(p.gear===2) ai.gear=!g.recon[p.team] && (g.devices.some(d=>d.type==='smoke') || (q && distance<440));
       if(p.gear===3) ai.gear=distance<270 || (g.zone && dist(g.zone,p)<ZONE);
     }
@@ -479,10 +498,10 @@ function botInput(g,p,dt) {
   let x=0,y=0,a=p.a,fire=false;
   if(q) {
     ai.focused+=dt;
-    a=lead(g,p,q,[.14,.57,.94][level])+ai.aimError;
-    fire=ai.shoot && ai.focused>=[.44,.24,.12][level] && clear(g.walls,p,q,k.radius);
+    a=lead(g,p,q,tuning.lead)+ai.aimError;
+    fire=ai.shoot && ai.focused>=tuning.reaction && g.t+1e-7>=ai.nextShot && clear(g.walls,p,q,k.radius);
   }
-  let maxPace=[.75,.88,1][level];
+  let maxPace=tuning.pace;
   if(ai.go) {
     x=ai.go.x-p.x;
     y=ai.go.y-p.y;
@@ -502,7 +521,7 @@ function botInput(g,p,dt) {
   } else if(q) {
     const d=Math.max(1,dist(p,q)), dx=(q.x-p.x)/d, dy=(q.y-p.y)/d;
     const approach=clamp((d-k.ideal)/70,-1,1)-(expert && (p.reload>0||p.hp<25)?.75:0);
-    const strafe=ai.side*[.3,.65,.95][level];
+    const strafe=ai.side*tuning.strafe;
     x=dx*approach-dy*strafe;
     y=dy*approach+dx*strafe;
     if(expert) {
@@ -521,7 +540,7 @@ function botInput(g,p,dt) {
     if(dist(p,d)<126 && clear(g.walls,p,d,0)) {
       x=p.x-d.x || ai.side;
       y=p.y-d.y;
-      maxPace=1;
+      maxPace=tuning.pace;
       break;
     }
   }
