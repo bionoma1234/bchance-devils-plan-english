@@ -2,6 +2,7 @@
 import {chromium} from 'playwright-core';
 import {existsSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import { resumeMatch } from './pocket-menu.mjs';
 const executablePath=process.env.CHROME_PATH||['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
 const browser=await chromium.launch({executablePath,headless:true});
 try {
@@ -40,7 +41,7 @@ try {
  await a.waitForFunction(()=>['native','fit'].includes(document.documentElement.dataset.screen));
  await full.tap();
  await a.waitForFunction(()=>document.documentElement.dataset.screen==='window');
- await a.locator('[data-act=resume]').tap();
+ await resumeMatch(a);
  await Promise.all([a,b].map(page=>page.waitForFunction(before=>
   document.getElementById('clock').textContent!==before && !document.getElementById('battle').hidden,clock)));
  console.log('PASS LIVE: Pocket Ops private game in two mobile Chrome contexts with fullscreen and exit during play');

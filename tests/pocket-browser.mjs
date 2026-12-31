@@ -4,6 +4,7 @@ import { existsSync, createReadStream } from 'node:fs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
+import { resumeMatch } from './pocket-menu.mjs';
 const executablePath = process.env.CHROME_PATH || ['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);
 if (!process.env.CHROME_PATH && !process.env.GITHUB_ACTIONS) {
   console.log('Set CHROME_PATH to include browser checks outside CI.');
@@ -102,7 +103,7 @@ try{
   }
   await press('pause');
   if(!touch || fallback)await toggleScreen('panel',fallback?'fit':'window');
-  await press('resume');
+  await resumeMatch(page, touch);
   if(fallback){
     // Deliver both sides of a visibility transition without backgrounding
     // the runner or relying on headless tab throttling.
@@ -116,7 +117,7 @@ try{
     });
     await screen('window');
     await page.waitForSelector('#panel[open][data-page=pause]');
-    await press('resume');
+    await resumeMatch(page, touch);
   }
   if(!touch || fallback)await toggleScreen('battle',fallback?'fit':'native');
   await press('pause');
