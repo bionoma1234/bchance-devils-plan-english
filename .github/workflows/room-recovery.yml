@@ -1,0 +1,51 @@
+name: Live room recovery
+on:
+  push:
+    branches: [qa/recovery-7c4f3d7]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { game: faker, count: 4 }
+          - { game: clash, count: 4 }
+          - { game: bluff, count: 4 }
+          - { game: draw, count: 4 }
+          - { game: split, count: 4 }
+          - { game: tee, count: 4 }
+          - { game: square, count: 4 }
+          - { game: cube, count: 4 }
+          - { game: poker, count: 4 }
+          - { game: roulette, count: 6 }
+          - { game: heavy, count: 1 }
+          - { game: heavy, count: 2 }
+          - { game: heavy, count: 3 }
+          - { game: heavy, count: 4 }
+          - { game: heavy, count: 5 }
+          - { game: heavy, count: 6 }
+          - { game: heavy, count: 7 }
+          - { game: heavy, count: 8 }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node node_modules/playwright-core/cli.js install --with-deps webkit
+      - name: Test live mobile recovery
+        env:
+          GAME: ${{ matrix.game }}
+          COUNT: ${{ matrix.count }}
+        run: |
+          case "$GAME" in
+            faker) node tests/faker-live-mobile.mjs "$COUNT" ;;
+            split|bluff|tee|clash|draw) node tests/jakbox-live-mobile.mjs "$COUNT" "$GAME" ;;
+            *) node tests/dp-live.mjs "$COUNT" "$GAME" ;;
+          esac
