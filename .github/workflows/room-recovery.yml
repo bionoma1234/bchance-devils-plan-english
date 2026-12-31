@@ -1,0 +1,45 @@
+name: Live room recovery
+on:
+  push:
+    branches: [qa/recovery-7c4f3d7-silent]
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { game: heavy, count: 2 }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node node_modules/playwright-core/cli.js install --with-deps webkit
+      - name: Test live mobile recovery
+        env:
+          GAME: ${{ matrix.game }}
+          COUNT: ${{ matrix.count }}
+        run: |
+          case "$GAME" in
+            faker) node tests/faker-live-mobile.mjs "$COUNT" ;;
+            split|bluff|tee|clash|draw) node tests/jakbox-live-mobile.mjs "$COUNT" "$GAME" ;;
+            *) node tests/dp-live.mjs "$COUNT" "$GAME" ;;
+          esac
+  silent-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node tests/quiet-host-live.mjs
