@@ -72,6 +72,7 @@ const prompts=Object.freeze({
 const uid=()=>crypto.randomUUID(),rand=n=>Math.floor(Math.random()*n);
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
 const text=v=>String(v??'').replace(/[\u0000-\u001F\u007F]/g,' ').trim().slice(0,130);
+const answerKey=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 function safeDrawing(raw){
  if(!Array.isArray(raw)||raw.length>90)return null;
  let points=0;const strokes=[];
@@ -142,8 +143,9 @@ export function createJakMatch(gameId,players){
 function proceed(m){
  if(m.gameId==='jak:clash'){
   if(m.phase==='write'){
-   m.options=m.contestants.map(id=>({id:uid(),author:id,text:m.pending[id]||'(No answer)'}));
+   m.options=shuffle(m.contestants.filter(id=>m.pending[id]).map(id=>({id:uid(),author:id,text:m.pending[id]})));
    phase(m,'vote',35);
+   if(!m.options.length)proceed(m);
   }else if(m.phase==='vote'){
    const counts=Object.fromEntries(m.contestants.map(id=>[id,0]));
    for(const target of Object.values(m.votes)){const option=m.options.find(o=>o.id===target);if(option)counts[option.author]++;}
@@ -154,7 +156,7 @@ function proceed(m){
   }
  }else if(m.gameId==='jak:bluff'){
   if(m.phase==='lie'){
-   m.options=shuffle([{id:uid(),kind:'truth',text:m.item.truth},...m.ids.map(id=>({id:uid(),kind:'lie',author:id,text:m.pending[id]||'A surprising secret'}))]);
+   m.options=shuffle([{id:uid(),kind:'truth',text:m.item.truth},...m.ids.filter(id=>m.pending[id]).map(id=>({id:uid(),kind:'lie',author:id,text:m.pending[id]}))]);
    phase(m,'vote',40);
   }else if(m.phase==='vote'){
    const counts=Object.fromEntries(m.options.map(o=>[o.id,0]));
@@ -170,7 +172,7 @@ function proceed(m){
  }else if(m.gameId==='jak:draw'){
   if(m.phase==='draw'){phase(m,'fake',45);}
   else if(m.phase==='fake'){
-   m.options=shuffle([{id:uid(),kind:'truth',text:m.prompt},...otherIds(m,m.artist).map(id=>({id:uid(),kind:'fake',author:id,text:m.pending[id]||'An impossible drawing'}))]);
+   m.options=shuffle([{id:uid(),kind:'truth',text:m.prompt},...otherIds(m,m.artist).filter(id=>m.pending[id]).map(id=>({id:uid(),kind:'fake',author:id,text:m.pending[id]}))]);
    phase(m,'vote',35);
   }else if(m.phase==='vote'){
    const counts=Object.fromEntries(m.options.map(o=>[o.id,0]));
@@ -257,7 +259,11 @@ export function actJak(m,id,msg){
  if(['write','lie','fake'].includes(m.phase)){
   if(msg.type!=='write'||Object.hasOwn(m.pending,id))return false;
   const value=text(msg.text);if(!value)return false;
-  if(m.gameId==='jak:bluff'&&value.toLowerCase()===m.item.truth.toLowerCase())return false;
+  if(m.phase==='lie'||m.phase==='fake'){
+   const key=answerKey(value);
+   if(key===answerKey(m.phase==='lie'?m.item.truth:m.prompt) ||
+      Object.values(m.pending).some(answer=>answerKey(answer)===key))return false;
+  }
   m.pending[id]=value;
   if(requireAll(m,m.pending,allowed))proceed(m);
   return true;
@@ -285,6 +291,10 @@ export function advanceJakIfDue(m,now=Date.now()){
 export function viewJak(m,id){
  if(m?.gameId==='jak:faker')return viewFaker(m,id);
  if(!m)return null;
+ if(m.phase!=='complete'&&!m.ids.includes(id)){
+  return {id:m.id,gameId:m.gameId,round:m.round,phase:'waiting',deadline:0,
+    ids:m.ids,names:m.names,points:m.points};
+ }
  const out={id:m.id,gameId:m.gameId,phase:m.phase,round:m.round,deadline:m.deadline,
  ids:m.ids,names:m.names,points:m.points,submittedIds:[],
  winnerIds:m.phase==='complete'?m.winnerIds:[],results:m.phase==='result'?m.results:undefined,me:id};
@@ -314,9 +324,18 @@ export function viewJak(m,id){
  }else if(m.gameId==='jak:tee'){
   out.submittedIds=m.phase==='draw'?Object.keys(m.art):m.phase==='slogan'?Object.keys(m.slogans):m.phase==='compose'?Object.keys(m.shirts):Object.keys(m.votes);
   out.mySubmitted=m.phase==='draw'?Object.hasOwn(m.art,id):m.phase==='slogan'?Object.hasOwn(m.slogans,id):m.phase==='compose'?Object.hasOwn(m.shirts,id):Object.hasOwn(m.votes,id);
-  if(['compose','battle','result','complete'].includes(m.phase)){out.art=m.art;out.slogans=m.slogans;}
-  if(['battle','result','complete'].includes(m.phase)){
-   out.battlePair=m.battlePair;out.shirts=m.shirts;
+  if(m.phase==='compose'&&!out.mySubmitted){out.art=m.art;out.slogans=m.slogans;}
+  if(['battle','result'].includes(m.phase)){
+   // An eight-player game can otherwise resend eight complete drawings
+   // on every vote, including designs that have yet to compete.
+   out.battlePair=m.battlePair;
+   out.shirts={};out.art={};out.slogans={};
+   for(const designer of m.battlePair){
+    const shirt=m.shirts[designer];
+    out.shirts[designer]=shirt;
+    out.art[shirt.artId]=m.art[shirt.artId];
+    out.slogans[shirt.sloganId]=m.slogans[shirt.sloganId];
+   }
   }
  }
  return out;

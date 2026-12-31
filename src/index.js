@@ -219,12 +219,16 @@ export class GameRoom extends DurableObject {
       const fnAct=isJak(match.gameId)?actJak:act;
       const fnDue=isJak(match.gameId)?advanceJakIfDue:advanceIfDue;
       const wasDue=fnDue(match);
-      const accepted=msg.type==='next_round' ? (client.host && fnAct(match,client.sessionId,{type:'next'})) : fnAct(match,client.sessionId,msg.action);
+      const advance=msg.type==='next_round'||(isJak(match.gameId)&&msg.action?.type==='next');
+      const accepted=advance ? (client.host && fnAct(match,client.sessionId,{type:'next'})) : fnAct(match,client.sessionId,msg.action);
       if (wasDue || accepted) {
         await this.ctx.storage.put('match',match);
         await this.scheduleMatch(match);
         await this.broadcast();
-      } else if(!accepted) ws.send(JSON.stringify({type:'error',message:'Action unavailable, invalid, or already submitted.'}));
+      } else if(!accepted) {
+        const decoy=isJak(match.gameId)&&['lie','fake'].includes(match.phase)&&msg.action?.type==='write'&&!match.pending[client.sessionId];
+        ws.send(JSON.stringify({type:'error',message:decoy?'That choice is already in the game. Try a different answer.':'Action unavailable, invalid, or already submitted.'}));
+      }
       return;
     }
 

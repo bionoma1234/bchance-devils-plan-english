@@ -1,10 +1,35 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111229"><title>JakBox Party Room | BChance Games</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111229"><title>JakBox Party Room | BChance Games</title>
 <style>
 :root{color-scheme:dark;--ink:#fff9ff;--muted:#bbb5cf;--cyan:#8aede4;--pink:#ffb8de;--purple:#cdb4ff;--line:#605b7b}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -10%,#4c396c 0,transparent 44%),radial-gradient(circle at 0 60%,#18525b,transparent 39%),#0c0e23;color:var(--ink);font:14px system-ui,Arial,sans-serif}a{color:var(--cyan)}button,input,textarea,select{font:inherit}button{background:#322b4b;color:var(--ink);border:1px solid #79688e;padding:12px 15px;border-radius:11px;cursor:pointer;font-weight:780}button:hover:not(:disabled){filter:brightness(1.15);border-color:var(--cyan)}button:disabled{opacity:.38;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #a9f5e7;outline-offset:3px}.primary{background:linear-gradient(110deg,#8df7e7,#b3d3ff);color:#101226;border-color:#b4f9ee}.wrap{width:min(1220px,calc(100% - 30px));margin:auto}nav{padding:20px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid #ffffff20;font-size:12px;font-weight:800}nav a{text-decoration:none}.brand{font-size:19px;color:var(--cyan)}.brand span{color:var(--pink)}.hero{text-align:center;padding:37px 0 22px}.eyebrow{font-size:10px;font-weight:850;letter-spacing:.24em;color:var(--cyan)}h1{font-size:clamp(37px,6.2vw,68px);letter-spacing:-.07em;margin:12px 0;line-height:1.05}.sub{color:var(--muted);font-size:13px;line-height:1.7}.status{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}.pill{border:1px solid #716785;border-radius:25px;padding:9px 12px;color:#e7dcf5;font-size:11px}.roomcode{font-size:15px;letter-spacing:.2em;color:var(--cyan);font-weight:900}.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:19px;margin-bottom:45px}.panel{background:#1c1b35;border:1px solid #5e5577;border-radius:20px;padding:22px;box-shadow:0 16px 50px #0003;min-width:0}.panel h2{font-size:22px;letter-spacing:-.05em;margin:0 0 10px}.panel h3{font-size:16px;margin:17px 0 9px}.headline{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.clock{font-size:27px;color:var(--cyan);font-variant-numeric:tabular-nums;font-weight:850}.hint{color:var(--muted);line-height:1.75;font-size:12px}.banner{border:1px solid #786996;background:#2a2646;border-radius:13px;padding:17px;margin:12px 0;color:#e7dff7;line-height:1.75}.banner b{color:var(--cyan)}.prompt{font-size:clamp(24px,4vw,38px);font-weight:900;line-height:1.28;letter-spacing:-.05em}.field{width:100%;background:#10132a;border:1px solid #8b7ba0;border-radius:12px;color:var(--ink);padding:16px;font-size:16px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.actions button{flex:1}.choice{width:100%;text-align:left;margin:7px 0;background:#2e2647;padding:16px 18px;font-size:15px}.choice.selected{border-color:var(--cyan);background:#3e4267}.stage{min-height:310px}.answer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.answer-grid button{min-height:83px;font-size:14px;text-align:center;overflow-wrap:anywhere}.people{display:flex;flex-wrap:wrap;gap:7px}.person{padding:9px 11px;border:1px solid #605977;background:#27243c;border-radius:25px;font-size:11px}.person strong{color:var(--cyan)}.scoreboard{border-collapse:collapse;width:100%;font-size:12px}.scoreboard th,.scoreboard td{border-bottom:1px solid #4b4665;padding:10px 4px;text-align:left}.scoreboard td:last-child{text-align:right;color:var(--cyan);font-weight:900}.chat{height:170px;overflow:auto;padding:9px;border:1px solid #564d70;background:#121228;border-radius:11px;line-height:1.65}.chat p{margin:6px 0;font-size:12px;overflow-wrap:anywhere}.chat b{color:var(--pink)}.chat-form{display:flex;gap:7px;margin-top:9px}.chat-form input{min-width:0;flex:1;background:#13152c;border:1px solid #665a7a;color:white;padding:12px;border-radius:9px}.result{border:1px solid #8f779a;border-radius:13px;padding:18px;background:#322941;margin-top:20px}.result h3{font-size:18px;color:var(--cyan);margin:0 0 12px}.result-row{padding:10px 0;border-top:1px solid #665471;line-height:1.65}.result-row strong{color:var(--pink)}.drawbox{background:#ffffff;border:3px solid #d9bfef;border-radius:15px;overflow:hidden;touch-action:none;max-width:650px;margin:auto}.drawbox canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}.drawbox svg{width:100%;display:block;background:#fff}.draw-thumb{background:#fff;border:2px solid #665977;border-radius:11px;padding:4px;aspect-ratio:4/3;width:100%}.draw-thumb svg{width:100%;height:100%}.selection-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:15px 0}.selection-grid button{min-width:0;overflow-wrap:anywhere}.selection-grid .art-option{padding:8px}.selection-grid .art-option.selected,.selection-grid button.selected{outline:3px solid var(--cyan)}.shirt{background:#faf3ff;color:#222039;clip-path:polygon(15% 1%,36% 0,43% 8%,57% 8%,64% 0,84% 1%,100% 24%,85% 40%,78% 30%,78% 100%,22% 100%,22% 30%,15% 40%,0 24%);padding:48px 15px 25px;min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px}.shirt .draw-thumb{max-width:220px;border:0}.shirt b{text-align:center;font-size:15px;overflow-wrap:anywhere}.battle-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:15px}.battle-grid button{padding:10px}.waiting{font-size:17px;color:var(--purple);margin:45px 0;text-align:center;line-height:1.5}.topnote{font-size:12px;color:#c3b5d0;margin-top:8px}.error{color:#ffb6b6;border:1px solid #bd6675;padding:13px;border-radius:9px;margin:10px 0}.hidden{display:none!important}.connected{color:var(--cyan)}footer{text-align:center;padding:0 0 44px;color:#958ca9;font-size:11px;line-height:1.8}.projector .layout{grid-template-columns:1fr}.projector aside{display:none}.projector .stage{min-height:65vh}.projector .hero{padding:30px 0}.projector .panel h2{font-size:30px}@media(max-width:780px){.layout{grid-template-columns:1fr}.panel{padding:17px}.hero{padding:22px 0}.selection-grid{grid-template-columns:1fr 1fr}.answer-grid{grid-template-columns:1fr}.projector aside{display:none}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 .stage .answers{display:grid;gap:6px}
 .stage .answers span{display:block;line-height:1.5;overflow-wrap:anywhere;border-bottom:1px solid #ffffff26;padding:8px 0}
 .projector .private-task #stage{display:none}
 .projector .private-task::after{content:"Private task in progress. Exit presentation mode on your phone to respond.";display:block;padding:24px 0;color:var(--cyan)}
+
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+aside,.layout>*{min-width:0}
+button{touch-action:manipulation;min-height:44px}
+input,textarea,.chat-form input{font-size:16px}
+.person,.result,.banner,.prompt,.scoreboard td,.choice,.shirt b,.chat,.stage{overflow-wrap:anywhere}
+#stage,.headline{scroll-margin-top:12px}
+.drawbox canvas{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.battle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.battle-grid .choice{min-width:0;text-align:center}
+.shirt{padding:34px 22% 20px;min-height:0}
+.shirt b{max-width:100%;line-height:1.35;overflow-wrap:anywhere}
+.draw-thumb{width:100%;max-width:170px}
+@media(max-width:780px){
+ .wrap{width:min(100% - 22px,640px)}.layout{grid-template-columns:minmax(0,1fr)}
+ .hero{padding:16px 0}nav{padding:14px 0}.panel{padding:14px}
+ .stage{min-height:0}.stage .prompt{font-size:clamp(21px,5.8vw,28px)}
+ .actions button{min-width:min(115px,100%)}.answer-grid .choice{margin:0;min-height:56px}
+ .drawbox:has(canvas){max-width:min(100%,52svh);margin:auto}
+ .battle-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .battle-grid .choice{margin:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(65px,28%);align-items:center;gap:6px;padding:6px}
+ .battle-grid .shirt{padding:24px 22% 14px}.shirt b{font-size:13px}
+ .selection-grid button{padding:10px}.answer-grid+.actions{padding:8px 0;background:#1c1b35}
+ .answer-grid button{scroll-margin-bottom:74px}.choice{font-size:16px}
+}
 </style></head><body><div class="wrap">
 <nav><a class="brand" href="/jakbox/">Jak<span>Box</span> ✳</a><a href="/jakbox/">← ALL GAMES</a></nav>
 <header class="hero"><div class="eyebrow">PRIVATE PARTY ROOM · LIVE MULTIPLAYER BETA</div><h1 id="title">Connecting...</h1><p class="sub" id="subtitle">Your phone is your controller. Everyone shares the same room.</p>
@@ -20,11 +45,11 @@ const code=new URLSearchParams(location.search).get('code')?.trim().toUpperCase(
 if(!code||!/^[A-HJ-NP-Z2-9]{6}$/.test(code)){location.replace('/jakbox/');return;}
 const names={'jak:clash':'Prompt Clash','jak:bluff':'Truth Trap','jak:draw':'Sketch Bluff','jak:split':'Split Vote','jak:tee':'Shirt Showdown','jak:faker':'Fake Out'};
 const guides={
- 'jak:clash':'Two writers answer a funny prompt. Everyone else votes for the better answer. Four rounds; server awards points to top-voted writers. Beta format based on the published Quiplash core loop.',
- 'jak:bluff':'Invent a believable but false answer to a real fact. Then pick the true answer from your friends’ lies. Earn points for finding truth or fooling another player. Four rounds.',
- 'jak:draw':'One artist gets a private drawing prompt. Everyone else invents a fake title. Guess the genuine prompt from all titles and win points for successful bluffs. Everyone takes a turn drawing.',
- 'jak:split':'One writer completes an unusual hypothetical. Everyone else votes yes or no. The writer scores for making the vote as evenly split as possible. Everyone writes once.',
- 'jak:tee':'Everyone draws one illustration and writes a slogan, then combines a drawing and slogan into a T-shirt. Designs compete head-to-head while other players vote. Artists, slogan writers and designers share points.',
+ 'jak:clash':'Two writers answer a funny prompt. Everyone else votes for the better answer. Each round, the top answer earns 300 plus 100 per vote. Tied leaders both score. Four rounds.',
+ 'jak:bluff':'Invent a believable but false answer to a real fact. Then pick the true answer from your friends’ lies. Earn 500 for finding the truth and 250 for each player who picks your lie. Four rounds.',
+ 'jak:draw':'One artist gets a private drawing prompt. Everyone else invents a fake title. A correct guess earns you 500 and the artist 150. Earn 250 each time your title fools someone. Everyone takes a turn drawing.',
+ 'jak:split':'One writer completes an unusual hypothetical. Everyone else votes yes or no. The writer earns 350 per vote on the smaller side. A unanimous vote earns zero. Everyone writes once.',
+ 'jak:tee':'Everyone draws one illustration and writes a slogan, then combines a drawing and slogan into a T-shirt. Designs compete head-to-head while other players vote. A winning design earns 500 for its designer and 150 each for the artist and writer. Tied winners both score.',
  'jak:faker':'One new Faker per set, for three sets. Only detectives see the task. Everyone responds, discusses and votes. Catch the Faker when every detective picks them on the same vote. Each correct guess earns 100 points, plus 300 for each detective on a catch. The Faker earns 250 per vote survived and 600 more for escaping the set. Scores update when the role is revealed.'
 };
 let nick=localStorage.getItem('jakbox_name')||'';
@@ -37,7 +62,7 @@ $('copy').onclick=()=>{const link=location.origin+'/jakbox/room/?code='+encodeUR
 $('display').onclick=()=>{document.body.classList.toggle('projector');$('display').textContent=document.body.classList.contains('projector')?'Exit presentation':'Presentation mode';};
 function flash(msg){$('error').textContent=msg;$('error').classList.remove('hidden');}
 function send(msg){if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(JSON.stringify(msg));else flash('Connection lost. Reconnecting…');}
-function action(msg){send({type:'game_action',action:msg});}
+function action(msg){$('error').classList.add('hidden');send({type:'game_action',action:msg});}
 function connect(){
  const old=state.socket;if(old&&(old.readyState===WebSocket.OPEN||old.readyState===WebSocket.CONNECTING))return;
  $('network').textContent='Connecting…';
@@ -48,7 +73,14 @@ function connect(){
  if(!d.room.gameId.startsWith('jak:')){flash('That room belongs to Devil’s Plan. Please join from its game hub.');return;}
  const key=d.match?.id+':'+d.match?.round+':'+d.match?.phase;
  if(key!==state.lastStage){state.lastStage=key;state.selected=null;state.drawing=[];state.pen=null;state.strokeActive=false;}
- state.data=d;render();
+ const phaseChanged=key!==state.renderedPhase;
+ state.renderedPhase=key;
+ state.data=d;render(true);
+ if(phaseChanged){
+  $('error').classList.add('hidden');
+  if(d.match && matchMedia('(max-width:780px)').matches && document.activeElement!==$('chattext'))
+   document.querySelector('.headline').scrollIntoView({block:'start'});
+ }
  }catch(e){console.error('Room update error',e);}};
  ws.onclose=()=>{if(state.socket!==ws)return;$('network').textContent='Disconnected; reconnecting…';$('network').classList.remove('connected');setTimeout(connect,Math.min(1000*2**Math.min(state.retry++,4),15000));};
  ws.onerror=()=>{$('network').textContent='Connection error';};
@@ -81,7 +113,7 @@ function svgDrawing(strokes){
  return '<svg viewBox="0 0 1000 1000" role="img" aria-label="Player drawing" preserveAspectRatio="xMidYMid meet" style="background:#fff;display:block;width:100%;height:auto"><rect width="1000" height="1000" fill="#fff"/>'+lines+'</svg>';
 }
 function editor(){
- return '<div class="drawbox"><canvas id="sketch" width="600" height="450" aria-label="Drawing canvas"></canvas></div><div class="actions"><button id="undo" type="button">Undo stroke</button><button id="clear" type="button">Clear drawing</button><button class="primary" id="send-art" type="button">Submit drawing →</button></div><p class="hint">Draw using a finger, mouse, or stylus. Your art is shared when you submit.</p>';
+ return '<div class="drawbox"><canvas id="sketch" width="800" height="800" aria-label="Drawing canvas"></canvas></div><div class="actions"><button id="undo" type="button">Undo stroke</button><button id="clear" type="button">Clear drawing</button><button class="primary" id="send-art" type="button">Submit drawing →</button></div><p class="hint">Draw using a finger, mouse, or stylus. Your art is shared when you submit.</p>';
 }
 function showClash(m){
  if(m.phase==='write'){
@@ -106,7 +138,7 @@ function showDraw(m){
  if(m.phase==='vote')return art+(m.artist===state.id?'<p class="waiting">The room is guessing your secret prompt!</p>':m.mySubmitted?pending(m):responseButtons(m,'Pick the original prompt, not a fake title.'));
  return '<div class="banner">The original prompt was <b>'+escapeHTML(m.prompt)+'</b>.</div>'+art+renderResult(m);
 }
-function fillScenario(template,word){return escapeHTML(template).replace('_____', '<b style="color:var(--cyan)">'+escapeHTML(word||'_____')+'</b>');}
+function fillScenario(template,word){return escapeHTML(template).replace('_____', ()=>'<b style="color:var(--cyan)">'+escapeHTML(word||'_____')+'</b>');}
 function showSplit(m){
  if(m.phase==='write')return '<p class="prompt">'+fillScenario(m.scenario,'_____')+'</p>'+(m.author===state.id?(m.mySubmitted?pending(m):textForm('Fill the blank with something divisive…','Scenario completion')):'<p class="waiting">'+pname(m.author)+' is writing the scenario.</p>');
  if(m.phase==='vote')return '<p class="prompt">'+fillScenario(m.scenario,m.fill)+'</p>'+(m.author===state.id?'<p class="waiting">The room is debating your scenario.</p>':m.mySubmitted?pending(m):'<div class="actions"><button data-split="yes">YES</button><button data-split="no">NO</button></div>');
@@ -142,7 +174,7 @@ function fakeChoices(m){
  return '<form id="faker-text-form"><textarea id="fake-entry" class="field" maxlength="130" rows="3" placeholder="Type an answer you can explain…" required></textarea><div class="actions"><button class="primary">Lock in response</button></div></form>';
 }
 function showFaker(m){
- if(m.phase==='waiting')return '<p class="waiting">You joined after the game started. Stay here to play in the next match.</p>';
+
  const top='<div class="banner"><b>Set '+m.setNumber+' of 3</b> · Task '+m.taskNumber+' of '+m.maxTasks+' · '+escapeHTML(m.categoryName||m.category)+'</div>';
  if(m.phase==='act'){
   const role=m.isFaker
@@ -172,7 +204,7 @@ function showFaker(m){
  return top+'<p class="waiting">Synchronizing the deduction round…</p>';
 }
 
-function render(){
+function render(roomUpdate=false){
  const d=state.data;if(!d)return;
  const m=d.match;
  $('title').textContent=names[d.room.gameId]||'JakBox room';
@@ -186,27 +218,35 @@ function render(){
  if(!m||m.phase==='complete'){
   actions.innerHTML='<button data-ready>'+ (meReady()?'✓ Ready (undo)':'I’m ready')+'</button>'+(d.isHost?'<button class="primary" data-start>Start '+(m?'new game':'game')+'</button>':'');
  }else if(m.phase==='result'){
-  const next=m.gameId!=='jak:faker'?'Next round':!m.result?.done?'Next task':m.setNumber===3?'Final scores':'Next set';
+  const rounds=['jak:bluff','jak:clash'].includes(m.gameId)?4:m.ids.length;
+  let next=m.round===rounds?'Final scores':'Next round';
+  if(m.gameId==='jak:faker')next=!m.result?.done?'Next task':m.setNumber===3?'Final scores':'Next set';
   actions.innerHTML=d.isHost?'<button class="primary" data-next>'+next+' →</button>':'<p class="hint">Waiting for the host to continue.</p>';
  }else actions.innerHTML='<span class="pill">Game underway</span>';
  const view=$('stage');
- const privateTask=m?.gameId==='jak:faker'&&m.phase==='act';
+ const privateTask=(m?.gameId==='jak:faker'&&m.phase==='act')||
+   (m?.gameId==='jak:draw'&&m.phase==='draw'&&m.artist===state.id);
  view.parentElement.classList.toggle('private-task',privateTask);
- // Keep the same textarea, focus and on-screen keyboard across roster, chat
- // and response updates. Never carry a draft into a different task.
- const editorKey=privateTask&&m.category==='text'&&!m.mySubmitted
-   ?[m.id,m.setNumber,m.taskNumber].join('/'):'';
- const keepEditor=editorKey && view.dataset.editor===editorKey && $('fake-entry');
- view.dataset.editor=editorKey;
- if(!m){view.innerHTML='<div class="banner"><b>Welcome to your party room!</b><p>Copy the invite link and send it to your friends. Every player presses Ready, then the host starts the game.</p></div><p class="hint">The score screen can be shown on a TV using Presentation mode. Guests can answer from their phones. JakBox is not connected to jackbox.tv.</p>';}
- else if(m.phase==='complete'){
-  const best=Math.max(...Object.values(m.points));
-  const win=m.ids.filter(id=>m.points[id]===best);
-  view.innerHTML='<div class="result"><h2>Party complete! 🎉</h2><div class="prompt">'+win.map(pname).join(', ')+'</div><p>Highest total score: '+best+' points. Everyone can ready up for a rematch.</p></div>';
- }else{
-  const displays={'jak:clash':showClash,'jak:bluff':showBluff,'jak:draw':showDraw,'jak:split':showSplit,'jak:tee':showTee,'jak:faker':showFaker};
-  if(!keepEditor)view.innerHTML=displays[d.room.gameId]?.(m)||'<p class="waiting">Game updating…</p>';
-  if($('sketch'))bindDrawing();
+ // A roster, chat or submission broadcast must not replace another
+ // player's editor, pointer capture, keyboard or active vote buttons.
+ const viewKey=m?[m.id,m.round,m.phase,m.taskNumber,!!m.mySubmitted].join(':'):'lobby';
+ const unchanged=roomUpdate && view.dataset.key===viewKey &&
+    !(m?.gameId==='jak:faker' && m.phase==='vote');
+ view.dataset.key=viewKey;
+ if(!unchanged){
+  if(!m){view.innerHTML='<div class="banner"><b>Welcome to your party room!</b><p>Copy the invite link and send it to your friends. Every player presses Ready, then the host starts the game.</p></div><p class="hint">The score screen can be shown on a TV using Presentation mode. Guests can answer from their phones. JakBox is not connected to jackbox.tv.</p>';}
+  else if(m.phase==='waiting'){
+   view.innerHTML='<p class="waiting">You joined after the game started. Stay here to play in the next match.</p>';
+  }
+  else if(m.phase==='complete'){
+   const best=Math.max(...Object.values(m.points));
+   const win=m.ids.filter(id=>m.points[id]===best);
+   view.innerHTML='<div class="result"><h2>Party complete! 🎉</h2><div class="prompt">'+win.map(pname).join(', ')+'</div><p>Highest total score: '+best+' points. Everyone can ready up for a rematch.</p></div>';
+  }else{
+   const displays={'jak:clash':showClash,'jak:bluff':showBluff,'jak:draw':showDraw,'jak:split':showSplit,'jak:tee':showTee,'jak:faker':showFaker};
+   view.innerHTML=displays[d.room.gameId]?.(m)||'<p class="waiting">Game updating…</p>';
+   if($('sketch'))bindDrawing();
+  }
  }
  const chat=$('chat'),nearBottom=chat.scrollHeight-chat.scrollTop<=chat.clientHeight+60;
  chat.innerHTML=d.chat.map(x=>'<p><b>'+escapeHTML(x.name)+':</b> '+escapeHTML(x.text)+'</p>').join('')||'<p class="hint">No messages yet.</p>';
@@ -215,19 +255,24 @@ function render(){
 function bindDrawing(){
  const canvas=$('sketch');if(!canvas)return;
  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
- ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#25223b';
+ ctx.lineWidth=9.6;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#25223b';
  const paint=strokes=>{
   for(const line of strokes){if(!line.length)continue;ctx.beginPath();line.forEach(([x,y],i)=>{const X=x/1000*canvas.width,Y=y/1000*canvas.height;if(i===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);});ctx.stroke();}
  };
  paint(state.drawing);
  const pos=e=>{const rect=canvas.getBoundingClientRect();return [Math.round(Math.max(0,Math.min(1000,(e.clientX-rect.left)/rect.width*1000))),Math.round(Math.max(0,Math.min(1000,(e.clientY-rect.top)/rect.height*1000)))];};
- canvas.onpointerdown=e=>{if(state.drawing.length>=85)return;canvas.setPointerCapture(e.pointerId);state.pen=[pos(e)];state.drawing.push(state.pen);state.strokeActive=true;};
- canvas.onpointermove=e=>{if(!state.strokeActive||!state.pen)return;const p=pos(e),last=state.pen.at(-1);if(Math.hypot(p[0]-last[0],p[1]-last[1])<5)return;if(state.pen.length>=280)return;state.pen.push(p);paint([state.pen.slice(-2)]);};
- const end=()=>{if(!state.pen)return;if(state.pen.length===1){const [x,y]=state.pen[0];state.pen.push([Math.min(1000,x+1),Math.min(1000,y+1)]);}state.pen=null;state.strokeActive=false;};
+ canvas.onpointerdown=e=>{if(state.strokeActive||!e.isPrimary)return;if(state.drawing.length>=90){flash('Drawing full. Undo a stroke or submit.');return;}canvas.setPointerCapture(e.pointerId);state.pen=[pos(e)];state.drawing.push(state.pen);state.strokeActive=true;};
+ canvas.onpointermove=e=>{if(!e.isPrimary||!state.strokeActive||!state.pen)return;const p=pos(e),last=state.pen.at(-1);if(Math.hypot(p[0]-last[0],p[1]-last[1])<5)return;if(state.pen.length>=280)state.pen.splice(0,state.pen.length,...state.pen.filter((_,i)=>i%2===0||i===279));state.pen.push(p);paint([state.pen.slice(-2)]);};
+ const end=e=>{if(!e.isPrimary||!state.pen)return;if(state.pen.length===1){const [x,y]=state.pen[0];state.pen.push([Math.min(1000,x+1),Math.min(1000,y+1)]);paint([state.pen]);}state.pen=null;state.strokeActive=false;};
  canvas.onpointerup=end;canvas.onpointercancel=end;canvas.onlostpointercapture=end;
  $('undo').onclick=()=>{state.drawing.pop();bindDrawing();};
  $('clear').onclick=()=>{state.drawing=[];bindDrawing();};
- $('send-art').onclick=()=>{if(!state.drawing.length){flash('Draw at least one stroke first.');return;}action({type:'art',strokes:state.drawing});};
+ $('send-art').onclick=()=>{if(!state.drawing.length){flash('Draw at least one stroke first.');return;}if(state.strokeActive)return;
+  // Preserve every stroke and its endpoints within the server's point limit.
+  let strokes=state.drawing;
+  while(strokes.reduce((sum,line)=>sum+line.length,0)>2400)
+   strokes=strokes.map(line=>line.filter((_,i)=>i%2===0||i===line.length-1));
+  action({type:'art',strokes});};
 }
 $('chat-form').onsubmit=e=>{e.preventDefault();const field=$('chattext'),value=field.value.trim();if(value){send({type:'chat',text:value});field.value='';}};
 document.addEventListener('submit',e=>{if(e.target.id==='faker-text-form'){e.preventDefault();const value=$('fake-entry')?.value.trim();if(value)action({type:'respond',answer:value});return;}if(e.target.id!=='entry-form')return;e.preventDefault();const input=$('entry'),value=input.value.trim();if(!value)return;const game=state.data.match.gameId,phase=state.data.match.phase;action({type:phase==='slogan'?'slogan':'write',text:value});});
@@ -242,11 +287,28 @@ document.addEventListener('click',e=>{
  if(b.hasAttribute('data-ready'))return send({type:'ready',ready:!meReady()});
  if(b.hasAttribute('data-start'))return send({type:'start_match'});
  if(b.hasAttribute('data-next'))return send({type:'next_round'});
- if(b.dataset.pick!==undefined){state.selected=b.dataset.pick;render();return;}
+ if(b.dataset.pick!==undefined){
+  state.selected=b.dataset.pick;
+  for(const choice of document.querySelectorAll('[data-pick]')){
+   choice.classList.toggle('selected',choice===b);
+   choice.setAttribute('aria-pressed',String(choice===b));
+  }
+  const submit=document.querySelector('[data-submit-vote]');
+  if(submit)submit.disabled=false;
+  return;
+ }
  if(b.hasAttribute('data-submit-vote'))return action({type:'vote',choice:state.selected});
  if(b.dataset.split)return action({type:'vote',choice:b.dataset.split});
- if(b.dataset.art!==undefined){state.selected={...(typeof state.selected==='object'&&state.selected||{}),artId:b.dataset.art};render();return;}
- if(b.dataset.slogan!==undefined){state.selected={...(typeof state.selected==='object'&&state.selected||{}),sloganId:b.dataset.slogan};render();return;}
+ if(b.dataset.art!==undefined||b.dataset.slogan!==undefined){
+  const kind=b.dataset.art!==undefined?'art':'slogan';
+  state.selected={...state.selected,[kind+'Id']:b.dataset[kind]};
+  for(const option of document.querySelectorAll('[data-'+kind+']')){
+   option.classList.toggle('selected',option===b);
+   option.setAttribute('aria-pressed',String(option===b));
+  }
+  $('send-shirt').disabled=!(state.selected.artId&&state.selected.sloganId);
+  return;
+ }
  if(b.id==='send-shirt')return action({type:'compose',artId:state.selected.artId,sloganId:state.selected.sloganId});
 });
 setInterval(()=>{const m=state.data?.match;if(m?.deadline)$('clock').textContent=Math.max(0,Math.ceil((m.deadline-Date.now())/1000))+'s';},250);

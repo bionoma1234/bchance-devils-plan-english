@@ -100,3 +100,41 @@ assert.equal(due.phase,'vote');
 assert.equal(advanceJakIfDue(due,due.deadline),true);
 assert.equal(due.phase,'result');
 console.log('PASS: five JakBox engines, anonymous bluff choices, real-truth secrecy, drawings, scores, voting, timeouts and shirt creation');
+
+const checks=[];
+function verify(label,test) {
+ try {test();} catch(e) {checks.push(label+': '+e.message.slice(0,110));}
+}
+verify('Duplicate and true drawing titles',()=>{
+ const m=createJakMatch('jak:draw',people(3)),[artist,x,y]=m.ids;
+ actJak(m,artist,{type:'art',strokes});
+ assert.equal(actJak(m,x,{type:'write',text:m.prompt.toUpperCase()}),false);
+ assert.ok(actJak(m,x,{type:'write',text:'Blue fish'}));
+ assert.equal(actJak(m,y,{type:'write',text:'  blue   FISH '}),false);
+});
+verify('Duplicate lies',()=>{
+ const m=createJakMatch('jak:bluff',people(3));
+ assert.ok(actJak(m,m.ids[0],{type:'write',text:'Fuzzy'}));
+ assert.equal(actJak(m,m.ids[1],{type:'write',text:'fuzzy'}),false);
+});
+verify('Timeout scoring',()=>{
+ const m=createJakMatch('jak:bluff',people(4));
+ advanceJakIfDue(m,m.deadline);
+ assert.equal(m.options.filter(o=>o.kind==='lie').length,0);
+});
+verify('Answers are for seated players',()=>{
+ for(const id of ['clash','bluff','draw','split','tee']){
+  const m=createJakMatch('jak:'+id,people(3));
+  assert.equal(viewJak(m,'late').phase,'waiting');
+ }
+});
+verify('Unplayed shirts stay out of battles',()=>{
+ const m=createJakMatch('jak:tee',people(5));
+ for(const id of m.ids)actJak(m,id,{type:'art',strokes});
+ for(const id of m.ids)actJak(m,id,{type:'slogan',text:'Idea '+id});
+ for(const id of m.ids)actJak(m,id,{type:'compose',artId:id,sloganId:id});
+ const v=viewJak(m,m.ids[0]);
+ assert.equal(Object.keys(v.shirts).length,2);
+ assert.equal(Object.keys(v.art).length,2);
+});
+assert.deepEqual(checks,[]);
