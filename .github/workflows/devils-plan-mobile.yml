@@ -1,0 +1,28 @@
+name: Devil's Plan live mobile · Memory Poker
+on:
+  push:
+    branches: [qa/devils-plan-cards-7c4f3d7]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        players: [16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+        games: ['poker']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Install WebKit
+        run: |
+          timeout 100s node node_modules/playwright-core/cli.js install --with-deps webkit || node node_modules/playwright-core/cli.js install --with-deps webkit
+      - run: node tests/dp-live.mjs ${{ matrix.players }} ${{ matrix.games }}
