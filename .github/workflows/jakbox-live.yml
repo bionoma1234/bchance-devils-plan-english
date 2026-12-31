@@ -1,0 +1,30 @@
+name: JakBox live multiplayer
+on:
+  push:
+    branches: [qa/jakbox-live-97d01f8]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        players: [3, 4, 5, 6, 7, 8]
+        games: ['tee draw', 'clash bluff split']
+        include:
+          - players: 2
+            games: 'bluff'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Install mobile WebKit
+        run: |
+          timeout 90s node node_modules/playwright-core/cli.js install --with-deps webkit || node node_modules/playwright-core/cli.js install --with-deps webkit
+      - run: node tests/jakbox-live-mobile.mjs ${{ matrix.players }} ${{ matrix.games }}
