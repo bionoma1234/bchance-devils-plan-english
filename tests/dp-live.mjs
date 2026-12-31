@@ -293,7 +293,7 @@ async function poker(round){
 }
 
 async function heavy(round){
- await phase('Select a rock and chip',round);
+ await phase('choose',round);
  const colors=['red','green','blue'];
  if(round===1){
   host.first=ids[0];
@@ -322,7 +322,7 @@ async function heavy(round){
    await tap(p,'[data-act="choose"]');
   });
  }
- await phase('Place rocks',round);
+ await phase('place',round);
  const priority=[host.first,...ids.filter(id=>id!==host.first)];
  const weight=id=>choices[id].card+(choices[id].chip==='rainbow'?10:0);
  const order=priority.sort((a,b)=>weight(b)-weight(a));
@@ -365,7 +365,7 @@ async function heavy(round){
 }
 
 async function roulette(){
- await phase('Investigation turn',1);
+ await phase('turn',1);
  const plan=[['public',0],['public',2],['public',4],['private',5],['manipulate',0],['manipulate',0],['pass',0],['rotate1',0]];
  const marks=[];
  const credits=Array(6).fill(16);
