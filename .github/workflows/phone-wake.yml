@@ -1,0 +1,53 @@
+name: Phone handoffs · browser regressions in live rooms
+on:
+  push:
+    branches: [qa/phone-handoff-a163414]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, webkit]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - if: matrix.browser == 'webkit'
+        run: node node_modules/playwright-core/cli.js install --with-deps webkit
+      - name: Verify in live rooms with simulated events
+        run: node tests/check-phone-live.mjs ${{ matrix.browser }}
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [writing, drawing, faker, counting, strategy]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node node_modules/playwright-core/cli.js install --with-deps webkit
+      - name: Play through with simulated interruptions
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          case "$GROUP" in
+            writing) node tests/jakbox-live-mobile.mjs 4 clash bluff split ;;
+            drawing) node tests/jakbox-live-mobile.mjs 4 draw tee ;;
+            faker) node tests/faker-live-mobile.mjs 4 ;;
+            counting) node tests/dp-live.mjs 4 poker square cube ;;
+            strategy) node tests/dp-live.mjs 6 heavy roulette ;;
+          esac
