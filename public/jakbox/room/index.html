@@ -33,11 +33,12 @@ input,textarea,.chat-form input{font-size:16px}
 </style></head><body><div class="wrap">
 <nav><a class="brand" href="/jakbox/">Jak<span>Box</span> ✳</a><a href="/jakbox/">← ALL GAMES</a></nav>
 <header class="hero"><div class="eyebrow">PRIVATE PARTY ROOM · LIVE MULTIPLAYER BETA</div><h1 id="title">Connecting...</h1><p class="sub" id="subtitle">Your phone is your controller. Everyone shares the same room.</p>
-<div class="status"><span class="pill roomcode" id="code">ROOM —</span><button id="copy">Copy invite link</button><button id="display">Presentation mode</button><span class="pill" id="network">Connecting…</span></div></header>
+<div class="status"><span class="pill roomcode" id="code">ROOM —</span><button id="leave-room">Leave room</button><button id="copy">Copy invite link</button><button id="display">Presentation mode</button><span class="pill" id="network">Connecting…</span></div></header>
 <div class="layout"><main class="panel"><div class="headline"><h2 id="phase">Waiting for players</h2><span class="clock" id="clock">—</span></div><div class="stage" id="stage"><p class="waiting">Connecting to the party…</p></div><div class="error hidden" role="alert" id="error"></div></main>
 <aside><section class="panel"><h2>Party roster</h2><div class="people" id="players"></div><div class="actions" id="lobbyactions"></div><h3>Scores</h3><table class="scoreboard" id="scores"></table><h3>How to play</h3><p class="hint" id="rules"></p></section>
 <section class="panel" style="margin-top:17px"><h2>Party chat</h2><div class="chat" id="chat"></div><form id="chat-form" class="chat-form"><input id="chattext" maxlength="300" placeholder="Say something…" autocomplete="off" aria-label="Chat message"><button type="submit">Send</button></form></section></aside></div>
 <footer>Independent, unofficial party-game adaptations. Not affiliated with Jackbox Games, Inc. Game mechanics and score formats are customized for JakBox.</footer></div>
+<script src="/room-connection.js"></script>
 <script>
 (function(){'use strict';
 const $=id=>document.getElementById(id),escapeHTML=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -61,29 +62,21 @@ $('code').textContent='ROOM '+code;
 $('copy').onclick=()=>{const link=location.origin+'/jakbox/room/?code='+encodeURIComponent(code);if(!navigator.clipboard){prompt('Copy room invite:',link);return;}navigator.clipboard.writeText(link).then(()=>{$('copy').textContent='Copied!';setTimeout(()=>$('copy').textContent='Copy invite link',1500);}).catch(()=>prompt('Copy room invite:',link));};
 $('display').onclick=()=>{document.body.classList.toggle('projector');$('display').textContent=document.body.classList.contains('projector')?'Exit presentation':'Presentation mode';};
 function flash(msg){$('error').textContent=msg;$('error').classList.remove('hidden');}
-function send(msg){if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(JSON.stringify(msg));else flash('Connection lost. Reconnecting…');}
+function send(msg){return connection.send(msg);}
 function action(msg){$('error').classList.add('hidden');send({type:'game_action',action:msg});}
-function connect(){
- const old=state.socket;if(old&&(old.readyState===WebSocket.OPEN||old.readyState===WebSocket.CONNECTING))return;
- $('network').textContent='Connecting…';
- const endpoint=(location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/api/rooms/'+code+'/socket?name='+encodeURIComponent(nick)+'&sessionId='+encodeURIComponent(state.id)+'&hostToken='+encodeURIComponent(token);
- const ws=new WebSocket(endpoint);state.socket=ws;
- ws.onopen=()=>{state.retry=0;$('network').textContent='● Connected';$('network').classList.add('connected');$('error').classList.add('hidden');};
- ws.onmessage=event=>{try{const d=JSON.parse(event.data);if(d.type==='error'){flash(d.message);return;}if(d.type!=='state')return;
+function receive(d){
  if(!d.room.gameId.startsWith('jak:')){flash('That room belongs to Devil’s Plan. Please join from its game hub.');return;}
- const key=d.match?.id+':'+d.match?.round+':'+d.match?.phase;
+ const key=[d.match?.id,d.match?.round,d.match?.phase,d.match?.taskNumber].join(':');
  if(key!==state.lastStage){state.lastStage=key;state.selected=null;state.drawing=[];state.pen=null;state.strokeActive=false;}
  const phaseChanged=key!==state.renderedPhase;
  state.renderedPhase=key;
- state.data=d;render(true);
+ const restore=(phaseChanged||d.match?.mySubmitted) && connection.restore(d.match);
+ state.data=d;render(true);if(restore)restore();
  if(phaseChanged){
   $('error').classList.add('hidden');
   if(d.match && matchMedia('(max-width:780px)').matches && document.activeElement!==$('chattext'))
    document.querySelector('.headline').scrollIntoView({block:'start'});
  }
- }catch(e){console.error('Room update error',e);}};
- ws.onclose=()=>{if(state.socket!==ws)return;$('network').textContent='Disconnected; reconnecting…';$('network').classList.remove('connected');setTimeout(connect,Math.min(1000*2**Math.min(state.retry++,4),15000));};
- ws.onerror=()=>{$('network').textContent='Connection error';};
 }
 function meReady(){return !!state.data?.players.find(p=>p.id===state.id)?.ready;}
 function pname(id){return escapeHTML(state.data?.match?.names[id]||state.data?.players.find(p=>p.id===id)?.name||'Player');}
@@ -274,7 +267,7 @@ function bindDrawing(){
    strokes=strokes.map(line=>line.filter((_,i)=>i%2===0||i===line.length-1));
   action({type:'art',strokes});};
 }
-$('chat-form').onsubmit=e=>{e.preventDefault();const field=$('chattext'),value=field.value.trim();if(value){send({type:'chat',text:value});field.value='';}};
+$('chat-form').onsubmit=e=>{e.preventDefault();const field=$('chattext'),value=field.value.trim();if(value){if(send({type:'chat',text:value}))field.value='';}};
 document.addEventListener('submit',e=>{if(e.target.id==='faker-text-form'){e.preventDefault();const value=$('fake-entry')?.value.trim();if(value)action({type:'respond',answer:value});return;}if(e.target.id!=='entry-form')return;e.preventDefault();const input=$('entry'),value=input.value.trim();if(!value)return;const game=state.data.match.gameId,phase=state.data.match.phase;action({type:phase==='slogan'?'slogan':'write',text:value});});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
@@ -312,6 +305,6 @@ document.addEventListener('click',e=>{
  if(b.id==='send-shirt')return action({type:'compose',artId:state.selected.artId,sloganId:state.selected.sloganId});
 });
 setInterval(()=>{const m=state.data?.match;if(m?.deadline)$('clock').textContent=Math.max(0,Math.ceil((m.deadline-Date.now())/1000))+'s';},250);
-connect();
+const connection=connectRoom({state,code,nick,token:token,net:$('network'),home:'/jakbox/',receive,flash});
 })();
 </script></body></html>

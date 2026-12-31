@@ -5,6 +5,8 @@ import { DurableObject } from 'cloudflare:workers';
 
 const GAME_IDS = new Set(['heavy', 'roulette', 'poker', 'square', 'cube',...Object.keys(JAK_GAMES)]);
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const HOST_GRACE_MS = 10_000;
+const STALE_MS = 45_000;
 const CHAT_LIMIT = 30;
 const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
 const ROOM_MAX_PLAYERS = { ...GAME_LIMITS, ...Object.fromEntries(Object.entries(JAK_GAMES).map(([id,r])=>[id,r.max])) };
@@ -98,22 +100,82 @@ export class GameRoom extends DurableObject {
       return json({ error: 'Not found.' }, 404);
     }
     const name = safeName(url.searchParams.get('name'));
-    const host = url.searchParams.get('hostToken') === meta.hostToken;
-    const sessionId = String(url.searchParams.get('sessionId') || '').slice(0, 100);
+    const sessionId = String(url.searchParams.get('sessionId') || '');
     if (!/^[a-zA-Z0-9-]{12,100}$/.test(sessionId)) return json({ error: 'Invalid session.' }, 400);
-    const existingSockets = this.ctx.getWebSockets();
-    const sameUser = existingSockets.filter(ws => ws.deserializeAttachment()?.sessionId === sessionId);
-    const livePlayers = new Set(existingSockets.map(ws => ws.deserializeAttachment()?.sessionId));
-    if (!livePlayers.has(sessionId) && livePlayers.size >= ROOM_MAX_PLAYERS[meta.gameId]) {
+    // Player IDs appear in votes and scores. Never treat one as proof of ownership.
+    const proof = url.searchParams.get('resume') || '';
+    if (proof && !/^[a-zA-Z0-9-]{32,100}$/.test(proof)) return json({ error: 'Invalid key.' },400);
+    const key = 'seat:'+meta.createdAt+':'+sessionId;
+    const saved = await this.ctx.storage.get(key);
+    if (saved && proof !== saved) return json({ error: 'Seat reserved.' },403);
+    const match = await this.ctx.storage.get('match');
+    const sockets = this.liveSockets();
+    const live = sockets.map(ws=>ws.deserializeAttachment());
+    const occupied = new Set(live.map(a=>a.sessionId));
+    if (match && match.phase!=='complete') for (const id of match.ids) occupied.add(id);
+    if (meta.hostUntil>Date.now()) occupied.add(meta.hostId);
+    if (!occupied.has(sessionId) && occupied.size >= ROOM_MAX_PLAYERS[meta.gameId]) {
       return json({ error: 'This room is full.' }, 403);
     }
-    for (const old of sameUser) old.close(1000, 'Session replaced');
+    if (!saved && proof) await this.ctx.storage.put(key,proof);
+    if (!meta.hostId) {
+      // Also support a live room opened before host migration was deployed.
+      meta.hostId = live.find(a=>a.host)?.sessionId;
+      if (!meta.hostId && url.searchParams.get('hostToken') === meta.hostToken) meta.hostId=sessionId;
+      if (meta.hostId) await this.ctx.storage.put('meta',meta);
+    }
+    for (const old of sockets) if (old.deserializeAttachment().sessionId===sessionId) {
+      this.retire(old,4001,'Session replaced');
+    }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ sessionId, name, host, lastChatAt: 0 });
+    server.serializeAttachment({sessionId,name,lastChatAt:0,host:sessionId===meta.hostId,
+      lastSeen:proof ? Date.now() : null});
+    await this.updateHost(meta,match);
     await this.broadcast();
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  liveSockets() {
+    return this.ctx.getWebSockets().filter(ws=>
+      (ws.readyState==null || ws.readyState===1) && !ws.deserializeAttachment()?.retired);
+  }
+
+  retire(ws,code,reason) {
+    ws.serializeAttachment({...ws.deserializeAttachment(),retired:true});
+    try { ws.close(code,reason); } catch { /* already closed */ }
+  }
+
+  async updateHost(meta,match,leave=false) {
+    const sockets=this.liveSockets();
+    const live=sockets.map(ws=>ws.deserializeAttachment());
+    const before=meta.hostUntil;
+    const previous=meta.hostId;
+    meta.hostId ||= live.find(a=>a.host)?.sessionId;
+    if (!meta.hostId) return;
+    if (live.some(a=>a.sessionId===meta.hostId)) {
+      delete meta.hostUntil;
+    } else {
+      const now=Date.now();
+      if (leave || !meta.hostUntil) meta.hostUntil=now+(leave?0:HOST_GRACE_MS);
+      if (meta.hostUntil<=now) {
+        const eligible=live.filter(a=>!match || match.phase==='complete' || match.ids.includes(a.sessionId));
+        const next=eligible.sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0))[0];
+        if (next) {
+          meta.hostId=next.sessionId;
+          delete meta.hostUntil;
+        } else meta.hostUntil=-1; // hand off on the next eligible connection
+      }
+    }
+    for (const ws of sockets) {
+      const a=ws.deserializeAttachment(), host=a.sessionId===meta.hostId;
+      if (a.host!==host) ws.serializeAttachment({...a,host});
+    }
+    if (before!==meta.hostUntil || previous!==meta.hostId) {
+      await this.ctx.storage.put('meta',meta);
+      await this.scheduleMatch(match,meta);
+    }
   }
 
   async roomSnapshot() {
@@ -122,7 +184,7 @@ export class GameRoom extends DurableObject {
     const round = await this.ctx.storage.get('round');
     const match = await this.ctx.storage.get('match') || null;
     const ready = await this.ctx.storage.get('ready') || {};
-    const players = Array.from(new Map(this.ctx.getWebSockets().map(s => {
+    const players = Array.from(new Map(this.liveSockets().map(s => {
       const a = s.deserializeAttachment();
       return [a.sessionId, { id: a.sessionId, name: a.name, host: a.host, ready: !!ready[a.sessionId] }];
     })).values());
@@ -155,7 +217,7 @@ export class GameRoom extends DurableObject {
   }
 
   async broadcast() {
-    const sockets = this.ctx.getWebSockets();
+    const sockets = this.liveSockets();
     if (!sockets.length) return;
     // Read shared data once, but always build each private view separately.
     const {shared,match} = await this.roomSnapshot();
@@ -172,9 +234,36 @@ export class GameRoom extends DurableObject {
     let msg;
     try { msg = JSON.parse(String(raw)); } catch { return; }
     const client = ws.deserializeAttachment();
-    if (!client || !msg || typeof msg.type !== 'string') return;
+    if (!client || client.retired || !msg || typeof msg.type !== 'string') return;
     const meta = await this.ctx.storage.get('meta');
     if (!meta || meta.expiresAt <= Date.now()) { ws.close(1000, 'Room expired'); return; }
+
+    if (client.lastSeen) client.lastSeen=Date.now();
+    if (meta.hostId) client.host=meta.hostId===client.sessionId;
+    ws.serializeAttachment(client);
+    if (msg.type==='leave') {
+      this.retire(ws,4002,'Left room');
+      await this.updateHost(meta,await this.ctx.storage.get('match'),client.host);
+      await this.broadcast();
+      return;
+    }
+    if (msg.type==='ping') {
+      ws.send('{"type":"pong"}');
+      // Another phone can detect a suspended peer even before TCP times out.
+      let changed=false;
+      for (const peer of this.liveSockets()) {
+        const a=peer.deserializeAttachment();
+        if (a.lastSeen && Date.now()-a.lastSeen>STALE_MS) {
+          this.retire(peer,4003,'Heartbeat timeout');
+          changed=true;
+        }
+      }
+      if (changed) {
+        await this.updateHost(meta,await this.ctx.storage.get('match'));
+        await this.broadcast();
+      }
+      return;
+    }
 
     if (msg.type === 'chat') {
       const now = Date.now();
@@ -201,7 +290,7 @@ export class GameRoom extends DurableObject {
     if (msg.type === 'start_match' && client.host) {
       const existing = await this.ctx.storage.get('match');
       if (existing && existing.phase !== 'complete') return;
-      const sockets = this.ctx.getWebSockets();
+      const sockets = this.liveSockets();
       const people = [...new Map(sockets.map(s => {
         const a=s.deserializeAttachment();
         return [a.sessionId,{id:a.sessionId,name:a.name}];
@@ -225,6 +314,10 @@ export class GameRoom extends DurableObject {
     if (msg.type === 'game_action' || msg.type === 'next_round') {
       const match = await this.ctx.storage.get('match');
       if (!match) return;
+      if (msg.stage && msg.stage!==[match.id,match.round,match.phase,match.deadline].join(':')) {
+        ws.send(JSON.stringify({type:'error',message:'The turn changed. Check the current round.'}));
+        return;
+      }
       const fnAct=isJak(match.gameId)?actJak:act;
       const fnDue=isJak(match.gameId)?advanceJakIfDue:advanceIfDue;
       const wasDue=fnDue(match);
@@ -271,25 +364,41 @@ export class GameRoom extends DurableObject {
     }
   }
 
-  async scheduleMatch(match) {
-    if (match?.deadline && match.deadline>Date.now() &&
-        typeof this.ctx.storage.setAlarm === 'function') await this.ctx.storage.setAlarm(match.deadline);
+  async scheduleMatch(match,meta) {
+    if (!this.ctx.storage.setAlarm) return;
+    meta ||= await this.ctx.storage.get('meta');
+    // Durable Objects have one alarm. A handoff must never overwrite a turn.
+    const at=Math.min(match?.deadline||Infinity,meta.hostUntil>0?meta.hostUntil:Infinity);
+    if (Number.isFinite(at)) await this.ctx.storage.setAlarm(at);
+    else await this.ctx.storage.deleteAlarm?.();
   }
 
   async alarm() {
     const meta=await this.ctx.storage.get('meta');
     if (!meta || meta.expiresAt<=Date.now()) return;
     const match=await this.ctx.storage.get('match');
-    if (!match) return;
-    if ((isJak(match.gameId)?advanceJakIfDue:advanceIfDue)(match)) {
+    if (match && (isJak(match.gameId)?advanceJakIfDue:advanceIfDue)(match,Date.now())) {
       await this.ctx.storage.put('match',match);
-      await this.scheduleMatch(match);
-      await this.broadcast();
-    } else await this.scheduleMatch(match);
+    }
+    await this.updateHost(meta,match);
+    await this.scheduleMatch(match,meta);
+    await this.broadcast();
   }
 
-  async webSocketClose() { await this.broadcast(); }
-  async webSocketError() { await this.broadcast(); }
+  async webSocketClose(ws) {
+    const a=ws.deserializeAttachment();
+    if (!a || a.retired) return;
+    if (ws.readyState==null || ws.readyState===1) ws.serializeAttachment({...a,retired:true});
+    const meta=await this.ctx.storage.get('meta');
+    if (!meta) return;
+    if (a.host && !meta.hostId) {
+      meta.hostId=a.sessionId;
+      await this.ctx.storage.put('meta',meta);
+    }
+    await this.updateHost(meta,await this.ctx.storage.get('match'));
+    await this.broadcast();
+  }
+  async webSocketError(ws) { await this.webSocketClose(ws); }
 }
 
 function sumSquares(n) { return Array.from({ length: n }, (_, i) => (n - i) ** 2).reduce((a, b) => a + b, 0); }

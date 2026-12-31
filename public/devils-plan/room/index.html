@@ -43,11 +43,12 @@ input,select,.field{font-size:16px;min-height:46px}
 }
 </style></head><body><div class="wrap">
 <nav><a href="/devils-plan/">← BACK TO GAME SELECT</a><a href="/">BCHANCE GAMES ↗</a></nav>
-<div class="hero"><small>LIVE MULTIPLAYER · PRIVATE ROOM</small><h1 id="title">Connecting...</h1><div class="sub" id="desc">Every move is synchronized through the game server.</div><div class="status"><span class="pill" id="roomcode">ROOM ...</span><button id="copy">Copy invite link</button><span class="pill" id="net">Connecting</span></div></div>
+<div class="hero"><small>LIVE MULTIPLAYER · PRIVATE ROOM</small><h1 id="title">Connecting...</h1><div class="sub" id="desc">Every move is synchronized through the game server.</div><div class="status"><span class="pill" id="roomcode">ROOM ...</span><button id="leave-room">Leave room</button><button id="copy">Copy invite link</button><span class="pill" id="net">Connecting</span></div></div>
 <div class="layout"><main class="panel"><div class="headline"><h2 id="phase">Room lobby</h2><span class="timer" id="clock">—</span></div><div id="play"><p class="hint">Connecting to the live game...</p></div><div class="banner hidden" id="error" role="alert"></div></main>
 <aside><div class="panel"><h2>Players</h2><div class="players" id="players"></div><div class="ready" id="lobbyactions"></div><h3>Scoreboard</h3><table class="leaders" id="leaders"></table><h3>Game guide</h3><div class="rules" id="rules"></div></div>
 <div class="panel" style="margin-top:17px"><h2>Room chat</h2><div class="chat" id="chat"></div><form class="chat-form" id="chatform"><input id="message" maxlength="300" placeholder="Message everyone…" autocomplete="off" aria-label="Chat message"><button type="submit">Send</button></form></div></aside></div>
 <footer>Independent fan implementation. Not affiliated with Netflix or any show producers. Multiplayer gameplay is experimental.</footer></div>
+<script src="/room-connection.js"></script>
 <script>
 (function(){
 'use strict';
@@ -69,22 +70,10 @@ if(!nick){nick=(prompt('Multiplayer nickname (24 characters max):','Player')||'P
 const hostToken=sessionStorage.getItem('dp3_host_'+code)||'';
 $('roomcode').textContent='ROOM '+code;
 $('copy').onclick=()=>{const link=location.origin+'/devils-plan/room/?code='+code; if(!navigator.clipboard){prompt('Copy invite link:',link);return;} navigator.clipboard.writeText(link).then(()=>{$('copy').textContent='Copied!';setTimeout(()=>$('copy').textContent='Copy invite link',1500);}).catch(()=>prompt('Copy invite link:',link));};
-function send(message){if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(JSON.stringify(message));else flash('Connection lost. Reconnecting...');}
+function send(msg){return connection.send(msg);}
 function action(a){$('error').classList.add('hidden');send({type:'game_action',action:a});}
 function flash(message){$('error').textContent=message;$('error').classList.remove('hidden');}
-function connect(){
- const sock=state.socket;
- if(sock&&(sock.readyState===WebSocket.OPEN||sock.readyState===WebSocket.CONNECTING))return;
- $('net').textContent='Connecting…';
- const scheme=location.protocol==='https:'?'wss:':'ws:';
- const url=scheme+'//'+location.host+'/api/rooms/'+code+'/socket?name='+encodeURIComponent(nick)+'&sessionId='+encodeURIComponent(state.session)+'&hostToken='+encodeURIComponent(hostToken);
- const ws=new WebSocket(url);state.socket=ws;
- ws.onopen=()=>{state.retry=0;$('net').textContent='● Live';$('net').classList.add('connected');$('error').classList.add('hidden');};
- ws.onmessage=event=>{
-  try{
-   const data=JSON.parse(event.data);
-   if(data.type==='error'){flash(data.message);return;}
-   if(data.type!=='state')return;
+function receive(data){
    if(!Object.hasOwn(titles,data.room.gameId)){
     if(data.room.gameId.startsWith('jak:'))location.replace('/jakbox/room/?code='+code);
     return;
@@ -97,15 +86,12 @@ function connect(){
     state.angle=0;state.layer=0;state.pair=0;
    }
    if(changed)$('error').classList.add('hidden');
-   state.stage=stage;state.data=data;render(true);chatRender();
+   const restore=(changed||m?.myChoice!=null||m?.myAnswer!=null) && connection.restore(m);
+   state.stage=stage;state.data=data;render(true);if(restore)restore();chatRender();
    if(changed&&m&&matchMedia('(max-width:790px)').matches&&document.activeElement!==$('message')){
     document.querySelector('.headline').scrollIntoView({block:'start'});
    }
-  }catch(e){console.error('Invalid room update',e);}
- };
- ws.onclose=()=>{if(state.socket!==ws)return;$('net').textContent='Disconnected. Reconnecting…';$('net').classList.remove('connected');const delay=Math.min(1000*2**Math.min(state.retry++,4),15000);setTimeout(connect,delay);};
- ws.onerror=()=>{$('net').textContent='Connection error';};
-}
+ }
 const cards={T:'10'},suits={S:'♠',H:'♥',D:'♦',C:'♣'};
 function cardText(c){return (cards[c[0]]||c[0])+(suits[c[1]]||'');}
 function card(c,i,hidden,chosen,locked=false){
@@ -222,7 +208,7 @@ function render(update=false){
  const play=$('play');
  // Keep focused controls and selections alive when a different player
  // locks in an answer, reconnects or chats.
- const viewKey=[state.stage,m?.myChoice!=null,m?.myAnswer!=null].join(':');
+ const viewKey=[state.stage,m?.phase==='result'&&d.isHost,m?.myChoice!=null,m?.myAnswer!=null].join(':');
  if(update && play.dataset.view===viewKey)return;
  play.dataset.view=viewKey;
  if(m?.phase==='waiting'){
@@ -272,7 +258,7 @@ $('play').addEventListener('submit',e=>{
  const input=$('guess'),guess=Number(input.value);
  if(Number.isInteger(guess)&&guess>=0&&guess<=999)action({type:'answer',guess});
 });
-$('chatform').onsubmit=e=>{e.preventDefault();const field=$('message'),value=field.value.trim();if(value){send({type:'chat',text:value});field.value='';}};
+$('chatform').onsubmit=e=>{e.preventDefault();const field=$('message'),value=field.value.trim();if(value){if(send({type:'chat',text:value}))field.value='';}};
 function chatRender(){
  const d=state.data;if(!d)return;
  const box=$('chat'),nearBottom=box.scrollHeight-box.scrollTop<=box.clientHeight+50;
@@ -287,6 +273,6 @@ $('play').addEventListener('change',e=>{
  if(e.target.id==='manip-amount')state.amount=Number(e.target.value);
 });
 setInterval(()=>{const m=state.data?.match;if(m?.deadline)$('clock').textContent=Math.max(0,Math.ceil((m.deadline-Date.now())/1000))+'s';},250);
-connect();
+const connection=connectRoom({state,code,nick,token:hostToken,net:$('net'),home:'/devils-plan/',receive,flash});
 })();
 </script></body></html>
