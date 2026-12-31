@@ -30,7 +30,7 @@ async function phone(i) {
   const width = [390,360,375,412,428,393][i];
   const page = await browser.newPage({...devices[preset],viewport:{width,height:[844,740,667,915,926,851][i]}});
   page.setDefaultTimeout(12000);
-  const player = {page, name:names[i], score:0, history:[]};
+  const player = {page, name:names[i]||'Late', score:0, history:[]};
   page.on('dialog', d => d.accept(player.name));
   page.on('pageerror', e => check(false,'Client error: '+e.message.slice(0,100)));
   page.on('websocket', ws => ws.on('framereceived', ({payload}) => {
@@ -97,7 +97,7 @@ async function play(){
   let total=0;
   for(let set=1;set<=3;set++){
     const max=count===3?2:3;
-    const limit=[max,2,1][set-1];
+    const limit=[max,2,count===3?2:1][set-1];
     let faker;
     for(const p of players)p.correct=0;
     for(let task=1;task<=limit;task++){
@@ -130,15 +130,37 @@ async function play(){
           face:['🤔','😬','😀','😎','😭','😡'][i],text:'Moon ticket '+i})[category];
       });
       if(set===1 && task===1){
+        const detective=detectives[0];
+        for(const p of [detective,faker]){
+          await tap(p,'#display');
+          await p.page.locator('#stage').waitFor({state:'hidden'});
+          await tap(p,'#display');
+          await p.page.locator('#stage').waitFor({state:'visible'});
+        }
+        if(count<6){
+          const late=await phone(count);
+          try{
+            await late.page.goto(host.page.url());
+            await late.page.getByText('Match in progress',{exact:true}).waitFor();
+            assert.ok(!JSON.stringify(late.state.match).includes(prompt));
+            assert.equal(late.state.match.phase,'waiting');
+            assert.equal(await late.page.locator('#stage button,#stage textarea').count(),0);
+          }finally{await late.page.close()}
+        }
         await faker.page.reload();
         await faker.page.getByText(/YOU ARE THE FAKER/).waitFor();
         assert.equal(faker.state.match.me,faker.id);
         assert.equal(faker.state.match.prompt,null);
+        await detective.page.reload();
+        await detective.page.getByText(prompt,{exact:true}).waitFor();
+        assert.equal(detective.state.match.me,detective.id);
+        console.log('PASS privacy',count,'presentation and both role reloads',count<6?'and late guest':'');
       }
       if(category==='text')await each(p=>p.page.fill('#fake-entry',p.answer));
       for(const [i,p] of players.entries()){
         if(category==='text'){
           const draft=await p.page.inputValue('#fake-entry');
+          check(await p.page.locator('#fake-entry').evaluate(e=>document.activeElement===e),'Lost text focus');
           check(draft===p.answer,'Pending text erased after another response');
           if(draft!==p.answer)await p.page.fill('#fake-entry',p.answer);
           await tap(p,'#faker-text-form button');

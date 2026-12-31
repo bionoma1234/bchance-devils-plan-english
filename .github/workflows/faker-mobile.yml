@@ -20,5 +20,14 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      - run: node node_modules/playwright-core/cli.js install --with-deps webkit
+      - name: Install mobile WebKit
+        run: |
+          timeout 100s node node_modules/playwright-core/cli.js install --with-deps webkit || node node_modules/playwright-core/cli.js install --with-deps webkit
+      - name: Wait for updated room page
+        run: |
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 10 https://games.bchance.co/jakbox/room/ -o "$RUNNER_TEMP/room.html" && grep -q 'private-task' "$RUNNER_TEMP/room.html"; then exit 0; fi
+            sleep 4
+          done
+          exit 1
       - run: node tests/faker-live-mobile.mjs ${{ matrix.players }}
