@@ -1,6 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111229"><title>JakBox Party Room | BChance Games</title>
 <style>
 :root{color-scheme:dark;--ink:#fff9ff;--muted:#bbb5cf;--cyan:#8aede4;--pink:#ffb8de;--purple:#cdb4ff;--line:#605b7b}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -10%,#4c396c 0,transparent 44%),radial-gradient(circle at 0 60%,#18525b,transparent 39%),#0c0e23;color:var(--ink);font:14px system-ui,Arial,sans-serif}a{color:var(--cyan)}button,input,textarea,select{font:inherit}button{background:#322b4b;color:var(--ink);border:1px solid #79688e;padding:12px 15px;border-radius:11px;cursor:pointer;font-weight:780}button:hover:not(:disabled){filter:brightness(1.15);border-color:var(--cyan)}button:disabled{opacity:.38;cursor:not-allowed}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #a9f5e7;outline-offset:3px}.primary{background:linear-gradient(110deg,#8df7e7,#b3d3ff);color:#101226;border-color:#b4f9ee}.wrap{width:min(1220px,calc(100% - 30px));margin:auto}nav{padding:20px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid #ffffff20;font-size:12px;font-weight:800}nav a{text-decoration:none}.brand{font-size:19px;color:var(--cyan)}.brand span{color:var(--pink)}.hero{text-align:center;padding:37px 0 22px}.eyebrow{font-size:10px;font-weight:850;letter-spacing:.24em;color:var(--cyan)}h1{font-size:clamp(37px,6.2vw,68px);letter-spacing:-.07em;margin:12px 0;line-height:1.05}.sub{color:var(--muted);font-size:13px;line-height:1.7}.status{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}.pill{border:1px solid #716785;border-radius:25px;padding:9px 12px;color:#e7dcf5;font-size:11px}.roomcode{font-size:15px;letter-spacing:.2em;color:var(--cyan);font-weight:900}.layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:19px;margin-bottom:45px}.panel{background:#1c1b35;border:1px solid #5e5577;border-radius:20px;padding:22px;box-shadow:0 16px 50px #0003;min-width:0}.panel h2{font-size:22px;letter-spacing:-.05em;margin:0 0 10px}.panel h3{font-size:16px;margin:17px 0 9px}.headline{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.clock{font-size:27px;color:var(--cyan);font-variant-numeric:tabular-nums;font-weight:850}.hint{color:var(--muted);line-height:1.75;font-size:12px}.banner{border:1px solid #786996;background:#2a2646;border-radius:13px;padding:17px;margin:12px 0;color:#e7dff7;line-height:1.75}.banner b{color:var(--cyan)}.prompt{font-size:clamp(24px,4vw,38px);font-weight:900;line-height:1.28;letter-spacing:-.05em}.field{width:100%;background:#10132a;border:1px solid #8b7ba0;border-radius:12px;color:var(--ink);padding:16px;font-size:16px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.actions button{flex:1}.choice{width:100%;text-align:left;margin:7px 0;background:#2e2647;padding:16px 18px;font-size:15px}.choice.selected{border-color:var(--cyan);background:#3e4267}.stage{min-height:310px}.answer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.answer-grid button{min-height:83px;font-size:14px;text-align:center;overflow-wrap:anywhere}.people{display:flex;flex-wrap:wrap;gap:7px}.person{padding:9px 11px;border:1px solid #605977;background:#27243c;border-radius:25px;font-size:11px}.person strong{color:var(--cyan)}.scoreboard{border-collapse:collapse;width:100%;font-size:12px}.scoreboard th,.scoreboard td{border-bottom:1px solid #4b4665;padding:10px 4px;text-align:left}.scoreboard td:last-child{text-align:right;color:var(--cyan);font-weight:900}.chat{height:170px;overflow:auto;padding:9px;border:1px solid #564d70;background:#121228;border-radius:11px;line-height:1.65}.chat p{margin:6px 0;font-size:12px;overflow-wrap:anywhere}.chat b{color:var(--pink)}.chat-form{display:flex;gap:7px;margin-top:9px}.chat-form input{min-width:0;flex:1;background:#13152c;border:1px solid #665a7a;color:white;padding:12px;border-radius:9px}.result{border:1px solid #8f779a;border-radius:13px;padding:18px;background:#322941;margin-top:20px}.result h3{font-size:18px;color:var(--cyan);margin:0 0 12px}.result-row{padding:10px 0;border-top:1px solid #665471;line-height:1.65}.result-row strong{color:var(--pink)}.drawbox{background:#ffffff;border:3px solid #d9bfef;border-radius:15px;overflow:hidden;touch-action:none;max-width:650px;margin:auto}.drawbox canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}.drawbox svg{width:100%;display:block;background:#fff}.draw-thumb{background:#fff;border:2px solid #665977;border-radius:11px;padding:4px;aspect-ratio:4/3;width:100%}.draw-thumb svg{width:100%;height:100%}.selection-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:15px 0}.selection-grid button{min-width:0;overflow-wrap:anywhere}.selection-grid .art-option{padding:8px}.selection-grid .art-option.selected,.selection-grid button.selected{outline:3px solid var(--cyan)}.shirt{background:#faf3ff;color:#222039;clip-path:polygon(15% 1%,36% 0,43% 8%,57% 8%,64% 0,84% 1%,100% 24%,85% 40%,78% 30%,78% 100%,22% 100%,22% 30%,15% 40%,0 24%);padding:48px 15px 25px;min-height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px}.shirt .draw-thumb{max-width:220px;border:0}.shirt b{text-align:center;font-size:15px;overflow-wrap:anywhere}.battle-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:15px}.battle-grid button{padding:10px}.waiting{font-size:17px;color:var(--purple);margin:45px 0;text-align:center;line-height:1.5}.topnote{font-size:12px;color:#c3b5d0;margin-top:8px}.error{color:#ffb6b6;border:1px solid #bd6675;padding:13px;border-radius:9px;margin:10px 0}.hidden{display:none!important}.connected{color:var(--cyan)}footer{text-align:center;padding:0 0 44px;color:#958ca9;font-size:11px;line-height:1.8}.projector .layout{grid-template-columns:1fr}.projector aside{display:none}.projector .stage{min-height:65vh}.projector .hero{padding:30px 0}.projector .panel h2{font-size:30px}@media(max-width:780px){.layout{grid-template-columns:1fr}.panel{padding:17px}.hero{padding:22px 0}.selection-grid{grid-template-columns:1fr 1fr}.answer-grid{grid-template-columns:1fr}.projector aside{display:none}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+.stage .answers{display:grid;gap:6px}
+.stage .answers span{display:block;line-height:1.5;overflow-wrap:anywhere;border-bottom:1px solid #ffffff26;padding:8px 0}
+.projector .private-task #stage{display:none}
+.projector .private-task::after{content:"Private task in progress. Exit presentation mode on your phone to respond.";display:block;padding:24px 0;color:var(--cyan)}
 </style></head><body><div class="wrap">
 <nav><a class="brand" href="/jakbox/">Jak<span>Box</span> ✳</a><a href="/jakbox/">← ALL GAMES</a></nav>
 <header class="hero"><div class="eyebrow">PRIVATE PARTY ROOM · LIVE MULTIPLAYER BETA</div><h1 id="title">Connecting...</h1><p class="sub" id="subtitle">Your phone is your controller. Everyone shares the same room.</p>
@@ -21,7 +25,7 @@ const guides={
  'jak:draw':'One artist gets a private drawing prompt. Everyone else invents a fake title. Guess the genuine prompt from all titles and win points for successful bluffs. Everyone takes a turn drawing.',
  'jak:split':'One writer completes an unusual hypothetical. Everyone else votes yes or no. The writer scores for making the vote as evenly split as possible. Everyone writes once.',
  'jak:tee':'Everyone draws one illustration and writes a slogan, then combines a drawing and slogan into a T-shirt. Designs compete head-to-head while other players vote. Artists, slogan writers and designers share points.',
- 'jak:faker':'Based on the original Fakin’ It (3–6 players): everyone except the secret Faker receives the same task. Act it out or answer on your phone. Discuss, then vote for a suspect. The Faker escapes if they cannot be caught. Three sets with a different Faker each time. New original prompts and custom scoring.'
+ 'jak:faker':'One new Faker per set, for three sets. Only detectives see the task. Everyone responds, discusses and votes. Catch the Faker when every detective picks them on the same vote. Each correct guess earns 100 points, plus 300 for each detective on a catch. The Faker earns 250 per vote survived and 600 more for escaping the set. Scores update when the role is revealed.'
 };
 let nick=localStorage.getItem('jakbox_name')||'';
 if(!nick){nick=(prompt('Choose your JakBox nickname (max 24 letters):','Player')||'Player').trim().slice(0,24)||'Player';localStorage.setItem('jakbox_name',nick);}
@@ -53,6 +57,7 @@ function meReady(){return !!state.data?.players.find(p=>p.id===state.id)?.ready;
 function pname(id){return escapeHTML(state.data?.match?.names[id]||state.data?.players.find(p=>p.id===id)?.name||'Player');}
 function stageText(m){
  if(!m)return 'Party lobby';
+ if(m.phase==='waiting')return 'Match in progress';
  return ({act:'Perform the secret task',discussion:'Discuss the evidence',write:'Write your answer',lie:'Invent a plausible lie',draw:'Sketch a drawing',fake:'Make up a title',vote:'Cast your vote',slogan:'Write a slogan',compose:'Create your shirt',battle:'Shirt showdown',result:'Round results',complete:'Final scores'})[m.phase]||m.phase;
 }
 function pending(m){return m.mySubmitted?'<p class="waiting">✓ Submitted. Waiting for the rest of the party.</p>':'';}
@@ -137,6 +142,7 @@ function fakeChoices(m){
  return '<form id="faker-text-form"><textarea id="fake-entry" class="field" maxlength="130" rows="3" placeholder="Type an answer you can explain…" required></textarea><div class="actions"><button class="primary">Lock in response</button></div></form>';
 }
 function showFaker(m){
+ if(m.phase==='waiting')return '<p class="waiting">You joined after the game started. Stay here to play in the next match.</p>';
  const top='<div class="banner"><b>Set '+m.setNumber+' of 3</b> · Task '+m.taskNumber+' of '+m.maxTasks+' · '+escapeHTML(m.categoryName||m.category)+'</div>';
  if(m.phase==='act'){
   const role=m.isFaker
@@ -158,7 +164,7 @@ function showFaker(m){
   results+='<div class="answers">'+m.ids.map(id=>'<span>'+pname(id)+': '+(tally[id]||0)+' accusation(s)</span>').join('')+'</div>';
   if(m.result?.done){
    results+='<p class="prompt">'+(m.result.caught?'🎯 Faker caught!':'🎭 The Faker escaped!')+'</p><p>The secret Faker was <strong style="color:var(--cyan)">'+pname(m.fakerId)+'</strong>.</p>';
-   results+='<p class="hint">Points are now awarded. The host can start the next set.</p>';
+   results+='<p class="hint">Points awarded. '+(m.setNumber===3?'The host can show the final scores.':'The host can start the next set.')+'</p>';
   }else results+='<p>No unanimous catch this time. The Faker remains hidden. The host can start the next task.</p>';
   results+='</div>';
   return top+prompt+answers+results;
@@ -180,9 +186,18 @@ function render(){
  if(!m||m.phase==='complete'){
   actions.innerHTML='<button data-ready>'+ (meReady()?'✓ Ready (undo)':'I’m ready')+'</button>'+(d.isHost?'<button class="primary" data-start>Start '+(m?'new game':'game')+'</button>':'');
  }else if(m.phase==='result'){
-  actions.innerHTML=d.isHost?'<button class="primary" data-next>Next round →</button>':'<p class="hint">Waiting for the host to continue.</p>';
+  const next=m.gameId!=='jak:faker'?'Next round':!m.result?.done?'Next task':m.setNumber===3?'Final scores':'Next set';
+  actions.innerHTML=d.isHost?'<button class="primary" data-next>'+next+' →</button>':'<p class="hint">Waiting for the host to continue.</p>';
  }else actions.innerHTML='<span class="pill">Game underway</span>';
  const view=$('stage');
+ const privateTask=m?.gameId==='jak:faker'&&m.phase==='act';
+ view.parentElement.classList.toggle('private-task',privateTask);
+ // Keep the same textarea, focus and on-screen keyboard across roster, chat
+ // and response updates. Never carry a draft into a different task.
+ const editorKey=privateTask&&m.category==='text'&&!m.mySubmitted
+   ?[m.id,m.setNumber,m.taskNumber].join('/'):'';
+ const keepEditor=editorKey && view.dataset.editor===editorKey && $('fake-entry');
+ view.dataset.editor=editorKey;
  if(!m){view.innerHTML='<div class="banner"><b>Welcome to your party room!</b><p>Copy the invite link and send it to your friends. Every player presses Ready, then the host starts the game.</p></div><p class="hint">The score screen can be shown on a TV using Presentation mode. Guests can answer from their phones. JakBox is not connected to jackbox.tv.</p>';}
  else if(m.phase==='complete'){
   const best=Math.max(...Object.values(m.points));
@@ -190,7 +205,7 @@ function render(){
   view.innerHTML='<div class="result"><h2>Party complete! 🎉</h2><div class="prompt">'+win.map(pname).join(', ')+'</div><p>Highest total score: '+best+' points. Everyone can ready up for a rematch.</p></div>';
  }else{
   const displays={'jak:clash':showClash,'jak:bluff':showBluff,'jak:draw':showDraw,'jak:split':showSplit,'jak:tee':showTee,'jak:faker':showFaker};
-  view.innerHTML=displays[d.room.gameId]?.(m)||'<p class="waiting">Game updating…</p>';
+  if(!keepEditor)view.innerHTML=displays[d.room.gameId]?.(m)||'<p class="waiting">Game updating…</p>';
   if($('sketch'))bindDrawing();
  }
  const chat=$('chat'),nearBottom=chat.scrollHeight-chat.scrollTop<=chat.clientHeight+60;

@@ -158,6 +158,12 @@ export function advanceFakerIfDue(m,now=Date.now()){
 export function viewFaker(m,player){
   if(!m)return null;
   const finished=m.phase==='complete';
+  // An invite can be opened after the match starts. Only seated players
+  // receive task data. Returning players keep their seat across reloads.
+  if(!finished && !m.ids.includes(player)){
+    return {id:m.id,gameId:m.gameId,round:m.setNumber,phase:'waiting',deadline:0,
+      ids:m.ids,names:m.names,points:m.points};
+  }
   const resultPhase=m.phase==='result';
   const revealRole=finished||(resultPhase&&m.result?.done);
   const selfFaker=m.faker===player;

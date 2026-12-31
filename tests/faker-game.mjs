@@ -22,6 +22,13 @@ assert.throws(()=>createJakMatch('jak:faker',people(7)),/3–6 players/);
 let m=createJakMatch('jak:faker',people(3));
 assert.equal(m.phase,'act');assert.equal(m.setNumber,1);assert.equal(m.taskNumber,1);
 const faker=m.faker,detectives=m.ids.filter(id=>id!==faker);
+function checkWaiting(match){
+  const waiting=viewJak(match,'late-arrival');
+  assert.equal(waiting.phase,'waiting');
+  assert.deepEqual(Object.keys(waiting).sort(),['deadline','gameId','id','ids','names','phase','points','round']);
+  assert.equal(JSON.stringify(waiting).includes(match.prompt),false);
+}
+checkWaiting(m);
 const fakerView=viewJak(m,faker),detectiveView=viewJak(m,detectives[0]);
 assert.equal(fakerView.isFaker,true);
 assert.equal(fakerView.prompt,null);
@@ -35,16 +42,19 @@ assert.equal(Object.keys(viewJak(m,detectives[1])).includes('votes'),false);
 for(const id of m.ids)assert.equal(actJak(m,id,{type:'respond',answer:validResponse(m)}),true);
 assert.equal(actJak(m,faker,{type:'respond',answer:validResponse(m)}),false);
 assert.equal(m.phase,'discussion');
+checkWaiting(m);
 assert.equal(viewJak(m,faker).prompt,m.prompt);
 assert.equal(viewJak(m,faker).responses.length,3);
 assert.equal(advanceJakIfDue(m,m.deadline),true);
 assert.equal(m.phase,'vote');
+checkWaiting(m);
 assert.equal(actJak(m,faker,{type:'accuse',target:faker}),false);
 assert.equal(actJak(m,detectives[0],{type:'accuse',target:faker}),true);
 assert.equal(actJak(m,detectives[1],{type:'accuse',target:detectives[0]}),true);
 assert.equal(actJak(m,faker,{type:'accuse',target:detectives[0]}),true);
 assert.equal(m.phase,'result');
 assert.equal(m.result.done,false);
+checkWaiting(m);
 assert.equal(m.result.faker,null);
 assert.equal(viewJak(m,detectives[0]).fakerId,undefined);
 assert.ok(Object.values(m.points).every(x=>x===0),'No score leak before reveal');
@@ -98,6 +108,7 @@ for(let set=2;set<=3;set++){
 }
 assert.equal(new Set(m.fakerOrder.slice(0,3)).size,3);
 assert.ok(m.winnerIds.length>0);
+assert.equal(viewJak(m,'late-arrival').phase,'complete');
 const six=createJakMatch('jak:faker',people(6));
 assert.equal(six.maxTasks,undefined);
 for(const id of six.ids)assert.equal(actJak(six,id,{type:'respond',answer:validResponse(six)}),true);
@@ -108,3 +119,43 @@ assert.equal(six.phase,'result');
 assert.equal(six.result.done,false);
 assert.equal(six.result.maxTasks,3);
 console.log('PASS: Fake Out 3-6 players, private faker task, answer submission, discussions, votes, rotating roles, secrecy, timeouts, and finish');
+
+// Check exact payouts at every size. An escape, a second-ballot catch
+// and an immediate catch pay different bonuses even for the same voter.
+for(const size of [3,4,5,6]){
+ const game=createJakMatch('jak:faker',people(size));
+ const totals=Object.fromEntries(game.ids.map(id=>[id,0]));
+ const roles=new Set();
+ for(const [index,limit] of [size===3?2:3,2,1].entries()){
+  const hidden=game.faker;
+  roles.add(hidden);
+  const team=game.ids.filter(id=>id!==hidden);
+  for(let attempt=1;attempt<=limit;attempt++){
+   const caught=index!==0 && attempt===limit;
+   assert.equal(game.faker,hidden);
+   for(const id of game.ids){
+    const answer={type:'respond',answer:validResponse(game)};
+    assert.equal(actJak(game,id,answer),true);
+    assert.equal(actJak(game,id,answer),false);
+   }
+   advanceJakIfDue(game,game.deadline);
+   for(const id of game.ids){
+    const vote={type:'accuse',target:id!==hidden&&(caught||id===team[0])?hidden:team.find(q=>q!==id)};
+    assert.equal(actJak(game,id,{type:'accuse',target:id}),false);
+    assert.equal(actJak(game,id,vote),true);
+    assert.equal(actJak(game,id,vote),false);
+   }
+   if(attempt===limit){
+    totals[hidden]+=[size===3?1100:1350,250,0][index];
+    for(const id of team)totals[id]+=caught?400:0;
+    totals[team[0]]+=[limit*100,100,0][index];
+   }
+   for(const id of game.ids)assert.deepEqual(viewJak(game,id).points,totals);
+   assert.equal(actJak(game,game.ids[0],{type:'next'}),true);
+  }
+ }
+ assert.equal(roles.size,3);
+ assert.equal(game.phase,'complete');
+ assert.deepEqual(game.winnerIds,game.ids.filter(id=>totals[id]===Math.max(...Object.values(totals))));
+}
+console.log('PASS: Exact points, delayed scoring, single ballots, three roles and winners at each player count');
