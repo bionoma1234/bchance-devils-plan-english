@@ -1,0 +1,24 @@
+name: Fake Out live mobile check
+on:
+  push:
+    branches: [qa/fake-out-mobile-33cde5c]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        players: [3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node node_modules/playwright-core/cli.js install --with-deps webkit
+      - run: node tests/faker-live-mobile.mjs ${{ matrix.players }}
