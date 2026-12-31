@@ -48,11 +48,18 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
           state.socket=ws;
           attempts=0;
           document.getElementById('error').classList.add('hidden');
+          // Chrome can remain in CLOSING without delivering a close event.
+          // Check locally without sending extra network traffic.
+          let lastPing=Date.now();
           heartbeat=setInterval(()=>{
             if(ws!==socket)return;
-            if(Date.now()-seen>25000)return retry();
-            if(ws.readyState===WebSocket.OPEN)ws.send('{"type":"ping"}');
-          },12000);
+            const now=Date.now();
+            if(ws.readyState!==WebSocket.OPEN || now-seen>21000)return retry();
+            if(now-lastPing>=12000){
+              lastPing=now;
+              ws.send('{"type":"ping"}');
+            }
+          },2000);
         }
         status(data.isHost?'● Live · Host':data.players.some(p=>p.host)?'● Live':'Live · Host reconnecting…',true);
         receive(data);
@@ -112,7 +119,7 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
       if(e.target.closest?.('#play,#stage'))save();
     });
   addEventListener('offline',()=>{save();disconnect();status('Offline · waiting for network');});
-  addEventListener('online',connect);
+  addEventListener('online',()=>{if(!socket || socket.readyState>=2)connect();});
   addEventListener('pagehide',()=>{away=true;save();disconnect();});
   addEventListener('pageshow',()=>{if(away){away=false;connect();}});
   document.addEventListener('visibilitychange',()=>{

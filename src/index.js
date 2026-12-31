@@ -388,6 +388,8 @@ export class GameRoom extends DurableObject {
   async webSocketClose(ws) {
     const a=ws.deserializeAttachment();
     if (!a || a.retired) return;
+    // Complete the close handshake on runtimes that leave the peer closing.
+    try { ws.close(1000,'Disconnected'); } catch { /* already closed */ }
     if (ws.readyState==null || ws.readyState===1) ws.serializeAttachment({...a,retired:true});
     const meta=await this.ctx.storage.get('meta');
     if (!meta) return;
