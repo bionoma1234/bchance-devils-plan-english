@@ -1,4 +1,4 @@
-import { createMatch, act, advanceIfDue, view } from './multiplayer.js';
+import { createMatch, act, advanceIfDue, view, GAME_LIMITS } from './multiplayer.js';
 import { JAK_GAMES, isJak, createJakMatch, actJak, advanceJakIfDue, viewJak } from './jakbox.js';
 import { routePocket, attachPocket } from './pocket.js';
 import { DurableObject } from 'cloudflare:workers';
@@ -7,7 +7,7 @@ const GAME_IDS = new Set(['heavy', 'roulette', 'poker', 'square', 'cube',...Obje
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CHAT_LIMIT = 30;
 const ROOM_LIFETIME_MS = 24 * 60 * 60 * 1000;
-const ROOM_MAX_PLAYERS = { heavy: 8, roulette: 6, poker: 16, square: 16, cube: 6, ...Object.fromEntries(Object.entries(JAK_GAMES).map(([id,r])=>[id,r.max])) };
+const ROOM_MAX_PLAYERS = { ...GAME_LIMITS, ...Object.fromEntries(Object.entries(JAK_GAMES).map(([id,r])=>[id,r.max])) };
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -116,7 +116,7 @@ export class GameRoom extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  async stateForClient(ws) {
+  async roomSnapshot() {
     const meta = await this.ctx.storage.get('meta');
     const chat = await this.ctx.storage.get('chat') || [];
     const round = await this.ctx.storage.get('round');
@@ -148,15 +148,23 @@ export class GameRoom extends DurableObject {
       };
     }
     return {
-      type: 'state', room: { code: meta.code, gameId: meta.gameId, maxPlayers: ROOM_MAX_PLAYERS[meta.gameId] },
-      isHost: Boolean(ws.deserializeAttachment()?.host),
-      players, chat, round: liveRound, match: match ? (isJak(match.gameId) ? viewJak(match,ws.deserializeAttachment()?.sessionId) : view(match,ws.deserializeAttachment()?.sessionId)) : null,
+      match,
+      shared: { type: 'state', room: { code: meta.code, gameId: meta.gameId, maxPlayers: ROOM_MAX_PLAYERS[meta.gameId] },
+        players, chat, round: liveRound }
     };
   }
 
   async broadcast() {
-    for (const ws of this.ctx.getWebSockets()) {
-      try { ws.send(JSON.stringify(await this.stateForClient(ws))); } catch { /* stale connection */ }
+    const sockets = this.ctx.getWebSockets();
+    if (!sockets.length) return;
+    // Read shared data once, but always build each private view separately.
+    const {shared,match} = await this.roomSnapshot();
+    for (const ws of sockets) {
+      try {
+        const player=ws.deserializeAttachment();
+        const personal=match ? (isJak(match.gameId)?viewJak:view)(match,player.sessionId) : null;
+        ws.send(JSON.stringify({...shared,isHost:Boolean(player.host),match:personal}));
+      } catch { /* closed during broadcast */ }
     }
   }
 
@@ -206,6 +214,7 @@ export class GameRoom extends DurableObject {
       try {
         const match=isJak(meta.gameId) ? createJakMatch(meta.gameId,people) : createMatch(meta.gameId,people);
         await this.ctx.storage.put('match',match);
+        if(!isJak(match.gameId))await this.ctx.storage.put('ready',{});
         await this.scheduleMatch(match);
         await this.broadcast();
       } catch(e) {
@@ -219,8 +228,8 @@ export class GameRoom extends DurableObject {
       const fnAct=isJak(match.gameId)?actJak:act;
       const fnDue=isJak(match.gameId)?advanceJakIfDue:advanceIfDue;
       const wasDue=fnDue(match);
-      const advance=msg.type==='next_round'||(isJak(match.gameId)&&msg.action?.type==='next');
-      const accepted=advance ? (client.host && fnAct(match,client.sessionId,{type:'next'})) : fnAct(match,client.sessionId,msg.action);
+      const advance=msg.type==='next_round'||msg.action?.type==='next';
+      const accepted=!wasDue && (advance ? (client.host && fnAct(match,client.sessionId,{type:'next'})) : fnAct(match,client.sessionId,msg.action));
       if (wasDue || accepted) {
         await this.ctx.storage.put('match',match);
         await this.scheduleMatch(match);

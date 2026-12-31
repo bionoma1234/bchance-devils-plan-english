@@ -26,7 +26,7 @@ let lastPair;
 function WebSocketPair(){lastPair={0:new MockWS,1:new MockWS};return lastPair}
 class BaseDO{constructor(ctx,env){this.ctx=ctx;this.env=env}}
 const source=fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8')
-.replace("import { createMatch, act, advanceIfDue, view } from './multiplayer.js';",'const { createMatch, act, advanceIfDue, view } = globalThis.GameEngines;')
+.replace("import { createMatch, act, advanceIfDue, view, GAME_LIMITS } from './multiplayer.js';",'const { createMatch, act, advanceIfDue, view, GAME_LIMITS } = globalThis.GameEngines;')
 .replace("import { JAK_GAMES, isJak, createJakMatch, actJak, advanceJakIfDue, viewJak } from './jakbox.js';",'const { JAK_GAMES, isJak, createJakMatch, actJak, advanceJakIfDue, viewJak } = globalThis.JakEngines;')
 .replace("import { routePocket, attachPocket } from './pocket.js';", '')
 .replace("import { DurableObject } from 'cloudflare:workers';",'const DurableObject = globalThis.BaseDO;')
@@ -76,6 +76,8 @@ match=hostWs.sent.at(-1).match;
 assert.equal(match.phase,'result');
 assert.equal(match.answer,matchCorrect);
 assert.equal(match.points['host-session-12345'],1);
+await room.webSocketMessage(guestWs,JSON.stringify({type:'game_action',action:{type:'next'}}));
+assert.equal(guestWs.sent.at(-1).type,'error');
 await room.webSocketMessage(hostWs,JSON.stringify({type:'next_round'}));
 assert.equal(guestWs.sent.at(-1).match.round,2);
 console.log('PASS: shared ready state, protected match start, synchronized answers, authoritative scoring, and next round.');

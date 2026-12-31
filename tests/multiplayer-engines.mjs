@@ -66,3 +66,33 @@ assert.equal(roulette.phase,'complete');
 assert.equal(roulette.winnerIds.length,4);
 assert.equal(view(roulette,'p1').chambers.length,6);
 console.log('PASS: five server-controlled games, poker secrecy, Heavy 13 round order, cube/square scoring and Russian Roulette private actions');
+
+for(const [game,limit] of Object.entries({square:16,cube:16,poker:16,heavy:8,roulette:6})){
+ assert.throws(()=>createMatch(game,players(limit+1)));
+ for(let size=game==='roulette'?6:1;size<=limit;size++){
+  const m=createMatch(game,players(size));
+  assert.equal(view(m,'spectator').phase,'waiting');
+  if(game==='heavy'){
+   assert.equal(act(m,'p0',{type:'choose',card:null,chip:'red'}),false);
+   for(const id of m.ids)assert.ok(act(m,id,{type:'choose',card:6,chip:'red'}));
+   assert.equal(act(m,m.queue[0].id,{type:'place',color:'blue'}),false);
+  }
+  if(['square','cube'].includes(game)){
+   assert.equal(act(m,'p0',{type:'answer',guess:null}),false);
+   assert.equal(act(m,'p0',{type:'answer',guess:0}),true);
+   assert.equal(act(m,'p0',{type:'answer',guess:1}),false);
+  }
+  let steps=0;
+  while(m.phase!=='complete'){
+   assert.ok(++steps<110);
+   if(m.phase==='result')assert.ok(act(m,'p0',{type:'next'}));
+   else assert.ok(advanceIfDue(m,m.deadline));
+  }
+  assert.ok(m.winnerIds.length);
+ }
+}
+const tie=createMatch('poker',players(2));
+advanceIfDue(tie,tie.deadline);
+for(const id of tie.ids)assert.ok(act(tie,id,{type:'answer',positions:[3,4]}));
+assert.ok(tie.results.every(r=>r.won && tie.points[r.id]===1));
+console.log('PASS: all Devil’s Plan room sizes, placement colors, timeouts, poker ties, waiting and duplicate submissions');

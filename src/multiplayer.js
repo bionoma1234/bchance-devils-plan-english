@@ -1,6 +1,7 @@
 // Server-authoritative, independently authored English multiplayer engines.
 // All state changes and scoring live in Cloudflare Durable Objects.
 export const GAME_NAMES={heavy:'Heavy 13',poker:'Memory Poker',square:'Square Count',cube:'Count the Cubes (Cube Century beta)',roulette:'Russian Roulette'};
+export const GAME_LIMITS={heavy:8,poker:16,square:16,cube:16,roulette:6};
 const colors=['red','green','blue'],ranks='23456789TJQKA',suits='SHDC';
 const rand=n=>Math.floor(Math.random()*n);
 const uid=()=>crypto.randomUUID();
@@ -54,9 +55,11 @@ function cubePuzzle(){
 }
 function clock(m,secs){m.deadline=Date.now()+secs*1000;}
 export function createMatch(gameId,players){
- if(!GAME_NAMES[gameId]||!players.length)throw Error('Unknown game or no players');
+ if(!Object.hasOwn(GAME_NAMES,gameId)||!players.length)throw Error('Unknown game or no players');
  if(gameId==='roulette'&&players.length!==6)throw Error('Russian Roulette requires exactly six connected players');
+ if(players.length>GAME_LIMITS[gameId])throw Error('Too many players for this game');
  const ids=players.map(p=>p.id);
+ if(new Set(ids).size!==ids.length)throw Error('Duplicate seats');
  const m={gameId,id:uid(),ids,names:Object.fromEntries(players.map(p=>[p.id,p.name])),points:Object.fromEntries(ids.map(id=>[id,0])),round:0,phase:'',deadline:0,log:[],answers:{},winnerIds:[]};
  if(gameId==='heavy'){m.hands=Object.fromEntries(ids.map(id=>[id,[0,1,2,3,4,5,6]]));m.chips=Object.fromEntries(ids.map(id=>[id,{red:2,green:2,blue:2,rainbow:1}]));m.stands={red:[],green:[],blue:[]};m.firstId=ids[0];}
  if(gameId==='roulette'){
@@ -90,7 +93,7 @@ function scoreAnswers(m){
    return {id,indices:valid?indices:[],cards,rank:valid?evaluate(cards):null,valid};
   });
   const ranked=m.results.filter(x=>x.valid).sort((a,b)=>compareScores(b.rank,a.rank));
-  if(ranked.length){const top=ranked[0].rank;for(const x of ranked)if(compareScores(x.rank,top)===0)m.points[x.id]++;}
+  if(ranked.length){const top=ranked[0].rank;for(const x of ranked)if(compareScores(x.rank,top)===0){x.won=true;m.points[x.id]++;}}
  }else{
   const answer=m.puzzle.answer;
   m.results=m.ids.map(id=>({id,guess:m.answers[id]?.guess??null,correct:m.answers[id]?.guess===answer}));
@@ -108,8 +111,8 @@ function startPlacement(m){
 function heavyPlace(m,actor,stand){
  const head=m.queue[0];
  if(!head||head.id!==actor)return false;
- const color=head.chip==='rainbow'?stand:head.chip;
- if(!colors.includes(color)||(head.chip!=='rainbow'&&color!==head.chip))return false;
+ if(!colors.includes(stand)||(head.chip!=='rainbow'&&stand!==head.chip))return false;
+ const color=stand;
  const prior=m.stands[color];const after=heavyTotal(m,color)+head.card;
  if(after>=13){
   const penalty=prior.length;m.points[actor]+=penalty;
@@ -191,7 +194,7 @@ export function act(m,id,msg){
  }
  if(m.gameId==='heavy'){
   if(msg.type==='choose'&&m.phase==='choose'&&!m.choices[id]){
-   const card=Number(msg.card),chip=String(msg.chip);
+   const card=msg.card,chip=String(msg.chip);
    if(!m.hands[id].includes(card)||!(m.chips[id][chip]>0))return false;
    m.choices[id]={card,chip};m.hands[id].splice(m.hands[id].indexOf(card),1);m.chips[id][chip]--;
    if(m.ids.every(p=>m.choices[p]))advanceHeavy(m);return true;
@@ -209,7 +212,7 @@ export function act(m,id,msg){
   m.answers[id]=positions;
  }else{
   if(msg.type!=='answer'||m.phase!=='answer'||Object.hasOwn(m.answers,id))return false;
-  const guess=Number(msg.guess);if(!ints(guess,0,999))return false;
+  const guess=msg.guess;if(!ints(guess,0,999))return false;
   m.answers[id]={guess,at:Date.now()};
  }
  if(allDone(m))scoreAnswers(m);return true;
@@ -232,6 +235,9 @@ export function advanceIfDue(m,now=Date.now()){
 }
 export function view(m,id){
  if(!m)return null;
+ if(!m.ids.includes(id)&&m.phase!=='complete'){
+  return {id:m.id,gameId:m.gameId,phase:'waiting',round:m.round,deadline:0,ids:m.ids,names:m.names,points:m.points};
+ }
  const out={id:m.id,gameId:m.gameId,round:m.round,phase:m.phase,deadline:m.deadline,ids:m.ids,names:m.names,points:m.points,winnerIds:m.winnerIds,submittedIds:Object.keys(m.answers||{}),log:m.log||[],you:id,results: ['result','complete'].includes(m.phase)?m.results:undefined};
  if(m.gameId==='poker'){out.community=m.phase==='memorize'?[]:m.community;out.board=m.phase==='memorize'||m.phase==='result'||m.phase==='complete'?m.board:null;out.myAnswer=m.answers[id]||null;}
  if(['square','cube'].includes(m.gameId)){out.size=m.puzzle.size;out.values=m.puzzle.values;out.target=m.puzzle.target;out.heights=m.puzzle.heights;out.myAnswer=m.answers[id]?.guess??null;out.answer=['result','complete'].includes(m.phase)?m.puzzle.answer:undefined;}
@@ -242,7 +248,7 @@ export function view(m,id){
   out.canPass=m.phase==='place'&&m.queue[0]?.id===id&&m.queue.length>1&&!m.passed[id];
  }
  if(m.gameId==='roulette'){
-  out.turnId=m.turnId;out.credits=m.credits[id];out.publicNotes=m.publicNotes;out.privateNotes=m.privateNotes[id]||[];out.seats=m.ids;out.pool='hidden';
+  out.turnId=m.turnId;out.moveIndex=m.moveIndex;out.credits=m.credits[id];out.publicNotes=m.publicNotes;out.privateNotes=m.privateNotes[id]||[];out.seats=m.ids;out.pool='hidden';
   out.chambers=m.phase==='complete'?m.chambers:undefined;
  }
  return out;
