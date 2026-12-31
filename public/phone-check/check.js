@@ -5,6 +5,13 @@
 const $=id=>document.getElementById(id);
 const platform=/iPhone|iPod/.test(navigator.userAgent)?'iPhone':/Android/.test(navigator.userAgent)?'Android':'Other browser';
 $('platform').textContent=platform;
+const firstStep=new URLSearchParams(location.search).get('network')==='1'?2:0;
+if(firstStep){
+  $('guide').textContent='Test Wi-Fi to cellular and back across 11 games. Start on Wi-Fi, with cellular data available. Wait for each prompt before changing networks.';
+  $('run').textContent='Start network test';
+  $('short').textContent='Run all four steps →';
+  $('short').href='./';
+}
 const games=[
   ['jak:clash','Prompt Clash',3],['jak:bluff','Truth Trap',2],
   ['jak:draw','Sketch Bluff',3],['jak:split','Split Vote',3],
@@ -24,7 +31,7 @@ const steps=[
   ['Return to Wi-Fi','Turn Wi-Fi back on and wait for it to connect. Return to this tab.','I’m back on Wi-Fi',0]
 ];
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-let stage=-1,record=[],busy=false,ready=false,hiddenAt=0,hiddenMs=0,previousRoute=null,expiry,interrupted=false;
+let stage=-1,record=[],busy=false,ready=false,hiddenAt=0,hiddenMs=0,initialRoute=null,cellRoute=null,expiry,interrupted=false;
 function signal(text,warn=false){$('signal').textContent=text;$('signal').dataset.warn=String(warn);}
 function screen(step,title,guide,button){
   $('step').textContent=step;$('title').textContent=title;$('guide').textContent=guide;
@@ -45,22 +52,64 @@ async function request(path,options={}){
     return await response.json();
   }finally{clearTimeout(timer);}
 }
-async function route(){
-  try{return (await request('/api/phone-check/network')).network;}catch{return null;}
+// A cached route can outlive a network switch. Sample new connections
+// until we have two consistent observations, or label it inconclusive.
+function sampleRoute(){
+  return new Promise(resolve=>{
+    const url=new URL('/api/phone-check/network',location.href);
+    url.protocol=location.protocol==='https:'?'wss:':'ws:';
+    let ws,done=false;
+    function end(network){
+      if(done)return;
+      done=true;
+      clearTimeout(timer);
+      resolve(Number.isSafeInteger(network)&&network>0?network:null);
+      try{ws?.close();}catch{}
+    }
+    const timer=setTimeout(()=>end(null),1800);
+    try{
+      ws=new WebSocket(url.href);
+      ws.onmessage=e=>{try{end(JSON.parse(e.data).network);}catch{end(null);}};
+      ws.onerror=ws.onclose=()=>end(null);
+    }catch{end(null);}
+  });
+}
+async function route(previous=null,target=null){
+  let last=null,other=null;
+  const start=Date.now();
+  for(const delay of [0,250,550,950,1400,1700]){
+    if(Date.now()-start>5500)break;
+    if(delay)await sleep(delay);
+    const current=await sampleRoute();
+    if(current && current===last && current!==previous){
+      if(!target || target===current)return current;
+      other=current;
+    }
+    last=current;
+  }
+  return other;
+}
+function routeEvidence(i,current){
+  if(i===2 && initialRoute && current && current!==initialRoute)return 'provider changed';
+  if(i===3 && current && cellRoute && current!==cellRoute){
+    return current===initialRoute?'original provider restored':'different provider, original unverified';
+  }
+  return 'provider change unverified';
 }
 function seat(room,token=''){
-  const p={id:crypto.randomUUID(),net:document.createElement('span'),ack:0};
+  const p={id:crypto.randomUUID(),net:document.createElement('span')};
   room.people.push(p);
   p.connection=window.connectRoom({
     state:p,code:room.code,nick:'Test '+room.people.length,token,net:p.net,
     flash:()=>{p.error=true;},
-    receive(data){p.data=data;if(data.syncId)p.ack++;}
+    receive(data){p.data=data;p.onFrame?.(data);}
   });
   return p;
 }
 const live=p=>p.net.classList.contains('connected')&&p.socket?.readyState===WebSocket.OPEN;
 function close(room){
   for(const p of room.people){
+    p.onFrame=null;
     p.connection?.stop();
     const key='room:'+room.code+':'+p.id;
     sessionStorage.removeItem(key);sessionStorage.removeItem(key+':draft');
@@ -81,7 +130,7 @@ async function prepare(room){
   await wait(()=>live(host)&&host.data.isHost,'Host unavailable');
   for(let i=1;i<room.count;i++)seat(room);
   await wait(()=>room.people.every(live)&&host.data.players.length===room.count,'Joining timed out');
-  for(const p of room.people)p.connection.send({type:'ready',ready:true});
+  await batch(room.people,p=>wait(()=>live(p)&&p.connection.send({type:'ready',ready:true}),'Ready unavailable'));
   await wait(()=>host.data.players.length===room.count&&host.data.players.every(p=>p.ready),'Ready timed out');
   room.show('Ready');
 }
@@ -89,6 +138,7 @@ function playing(m){return m && !['complete','result','waiting'].includes(m.phas
 async function begin(room){
   const host=room.people.find(p=>p.data.isHost);
   if(!host)throw Error('Missing host');
+  await wait(()=>live(host),'Host reconnecting');
   const before=host.data.match;
   if(!before)host.connection.send({type:'start_match'});
   else if(before.phase==='result')host.connection.send({type:'next_round'});
@@ -151,18 +201,29 @@ function validate(room,prior){
   }
   return moved;
 }
+// Track the exact request sent after the tap. A delayed reply from before
+// confirmation cannot satisfy it. Reissue immediately on a new socket.
+function confirmSeat(p){
+  return new Promise((resolve,reject)=>{
+    let requestedOn,token;
+    const timer=setTimeout(()=>{p.onFrame=null;reject(Error('No fresh reply'));},15000);
+    p.onFrame=data=>{
+      if(token && requestedOn===p.socket && data?.syncId===token){
+        clearTimeout(timer);
+        p.onFrame=null;
+        resolve();
+      }else if(!token || requestedOn!==p.socket){
+        requestedOn=p.socket;
+        token=p.connection.sync();
+      }
+    };
+    p.onFrame();
+  });
+}
 async function confirmSnapshot(room){
-  const t=Date.now();
-  await Promise.all(room.people.map(async p=>{
-    const before=p.ack;
-    let last=0;
-    await wait(()=>{
-      if(p.ack>before&&live(p))return true;
-      if(Date.now()-last>650&&live(p)){last=Date.now();p.connection.sync();}
-      return false;
-    },'No fresh reply',15000);
-  }));
-  return Date.now()-t;
+  const t=performance.now();
+  await Promise.all(room.people.map(confirmSeat));
+  return Math.round(performance.now()-t);
 }
 async function arm(){
   const [title,guide,button,minimum]=steps[stage];
@@ -172,10 +233,11 @@ async function arm(){
     await begin(room);
     await confirmSnapshot(room);
     room.prior=snapshot(room);
+    room.paths=room.people.map(p=>p.socket);
     room.show('In game');
   });
   hiddenMs=0;hiddenAt=0;ready=true;
-  screen('STEP '+(stage+1)+' OF 4',title,guide,button);
+  screen('STEP '+(stage-firstStep+1)+' OF '+(steps.length-firstStep),title,guide,button);
   $('run').disabled=minimum>0;
   signal(minimum?'Waiting for you to leave the browser…':'Confirm the network on your phone first.');
   $('finish').hidden=false;
@@ -199,13 +261,14 @@ function finish(){
   ready=false;clearTimeout(expiry);
   for(const room of games)close(room);
   $('finish').hidden=true;$('report').hidden=false;
-  const clean=record.length===4&&record.every(r=>r.ok===11);
-  const routeSeen=clean&&record.slice(2).every(r=>r.evidence==='provider changed');
-  screen('SESSION CLOSED',clean?'44 room checks synced':'Partial report',
+  const clean=record.length===steps.length-firstStep&&record.every(r=>r.ok===11);
+  const routeSeen=clean&&record.at(-1).evidence==='original provider restored'&&record.at(-2).evidence==='provider changed';
+  screen('SESSION CLOSED',clean?(record.length*11)+' room checks synced':'Partial report',
     'This records game recovery. Physical actions are confirmed by the tester. Copy the report to share it.','Run again');
   signal(clean?(routeSeen?'Provider changes observed in both directions.':'One or both network changes could not be independently verified.'):'Review incomplete steps or failures below.',!routeSeen);
-  $('text').value=['BChance phone check · '+new Date().toISOString(),platform+' (browser identification only)',
-    'Manual action labels. Provider changes alone cannot identify the radio. Times measure the reply after confirmation.',
+  $('short').hidden=false;
+  $('text').value=['BChance phone check v2 · '+new Date().toISOString(),platform+' (browser identification only)',
+    'Tester-confirmed actions. Provider changes alone cannot identify the radio. Times measure fresh replies after confirmation. Reconnected means at least one test seat replaced its socket.',
     ...record.map(x=>[x.name+' · '+x.ok+'/11 · '+x.evidence,...x.rows].join('\n')),
     interrupted?'Session interrupted.':''].filter(Boolean).join('\n');
   sessionStorage.removeItem('phone-check.running');
@@ -219,32 +282,36 @@ async function run(){
   busy=true;ready=false;$('run').disabled=true;$('finish').hidden=true;
   try{
     if(stage<0||!$('report').hidden){
-      stage=0;record=[];interrupted=false;$('copy').textContent='Copy report';$('report').hidden=true;$('checks').textContent='';
+      $('short').hidden=true;stage=firstStep;record=[];interrupted=false;$('copy').textContent='Copy report';$('report').hidden=true;$('checks').textContent='';
       sessionStorage.setItem('phone-check.running','1');
       signal('Preparing the private rooms…');
       $('run').textContent='Connecting…';
       expiry=setTimeout(timeout,10*60*1000);
-      previousRoute=await route();
+      cellRoute=null;
+      const baseline=route();
       for(let i=0;i<games.length;i+=3)await batch(games.slice(i,i+3),prepare);
+      initialRoute=await baseline;
     }else{
       $('run').textContent='Checking…';signal('Waiting for fresh game data…');
-      const routeCheck=stage>=2?route():null;
+      const routeCheck=stage===2?route(initialRoute):stage===3?route(cellRoute,initialRoute):null;
       const rows=await Promise.all(games.map(async room=>{
         try{
           const ms=await confirmSnapshot(room);
           const advanced=validate(room,room.prior);
           const result=(advanced?'Advanced':'Synced')+' · '+ms+' ms';
+          const rejoined=room.people.some((p,i)=>p.socket!==room.paths[i]);
           room.show(result,'good');
-          return {ok:true,line:room.name+' · '+result};
+          return {ok:true,line:room.name+' · '+result+(rejoined?' · reconnected':'')};
         }catch(e){
           const issue=e.message.slice(0,44);
           room.show(issue,'bad');return {ok:false,line:room.name+' · '+issue};
         }
       }));
+      if(stage>=2)signal('Double-checking the network provider…');
       const current=await routeCheck;
       const evidence=stage<2?'hidden '+(hiddenMs/1000).toFixed(1)+' s':
-        (previousRoute&&current&&previousRoute!==current?'provider changed':'provider change unverified');
-      if(stage>=2)previousRoute=current;
+        routeEvidence(stage,current);
+      if(stage===2)cellRoute=current;
       const ok=rows.filter(x=>x.ok).length;
       record.push({name:steps[stage][0],ok,evidence,rows:rows.map(r=>r.line)});
       $('checks').textContent=summary();

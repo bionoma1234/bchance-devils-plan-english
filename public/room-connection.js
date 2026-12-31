@@ -12,6 +12,15 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
   let socket,timer,heartbeat,routeTimer,ackTimer,moveTimer;
   let stopped=false,away=false,attempts=0,seen=0,opened=0;
   let sequence=0,pending=0,lastRouteCheck=0;
+  // Give an already slow link more time. On a responsive link do not
+  // wait the full three seconds to abandon a silent socket after a handoff.
+  let rtt=250,sentAt=0,pingAt=0,blurAt=0,lastWake=0;
+  const replyWindow=()=>Math.round(Math.min(3000,Math.max(1000,350+4*rtt)));
+  function sample(start){
+    const ms=Date.now()-start;
+    if(!document.hidden && start && ms>=0 && ms<=3000)
+      rtt=Math.max(ms,rtt*0.65+ms*0.35);
+  }
   const status=(label,live=false)=>{
     net.textContent=label;
     net.classList.toggle('connected',live);
@@ -23,7 +32,7 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
     clearTimeout(routeTimer);
     clearTimeout(moveTimer);moveTimer=0;
     clearInterval(heartbeat);
-    pending=0;
+    pending=0;pingAt=sentAt=0;
     const old=socket;
     socket=state.socket=null;
     if(old && old.readyState<2)old.close();
@@ -34,7 +43,8 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
     if(!navigator.onLine)status('Offline · waiting for network');
     else status('Reconnecting…');
     if(document.hidden)return;
-    const delay=Math.min(12000,500*2**Math.min(attempts++,5));
+    const delay=attempts===0&&state.data ? 100 : Math.min(12000,500*2**Math.min(attempts,5));
+    attempts++;
     timer=setTimeout(connect,delay+Math.random()*250);
   }
   function connect(){
@@ -54,12 +64,13 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
       seen=Date.now();
       try{
         const data=JSON.parse(event.data);
-        if(data.type==='pong')return;
+        if(data.type==='pong'){sample(pingAt);pingAt=0;return;}
         if(data.type==='error'){clearTimeout(moveTimer);moveTimer=0;flash(data.message);return;}
         if(data.type!=='state')return;
         // Ignore queued pre-suspension frames until a matching reply comes back.
         if(pending && data.syncId!==pending)return;
-        pending=0;
+        if(pending)sample(sentAt);
+        pending=sentAt=0;
         clearTimeout(moveTimer);moveTimer=0;
         clearTimeout(ackTimer);
         if(!state.socket){
@@ -74,7 +85,7 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
             if(ws.readyState!==WebSocket.OPEN)return retry();
             if(now-seen>17000)return connect();
             if(now-lastPing>=12000){
-              lastPing=now;
+              pingAt=lastPing=now;
               ws.send('{"type":"ping"}');
             }
           },2000);
@@ -104,9 +115,11 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
     }
     pending=++sequence;
     status('Syncing…');
-    ackTimer=setTimeout(connect,3000);
+    sentAt=Date.now();
+    ackTimer=setTimeout(connect,replyWindow());
     try{socket.send(JSON.stringify({type:'sync',syncId:pending}));}
-    catch{connect();}
+    catch{connect();return;}
+    return pending;
   }
 
   function stop(){
@@ -127,7 +140,7 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
     // A missing update after a move warrants an early check even on phones
     // with no connection-change events. The move itself is never replayed.
     if(['game_action','next_round','start_match','ready'].includes(msg.type) && !moveTimer)
-      moveTimer=setTimeout(()=>{moveTimer=0;sync();},2500);
+      moveTimer=setTimeout(()=>{moveTimer=0;sync();},Math.max(1200,replyWindow()));
     state.socket.send(JSON.stringify(msg));
     return true;
   }
@@ -175,15 +188,28 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
   listen(window,'pagehide',()=>{away=true;save();disconnect();});
   listen(window,'pageshow',e=>{if(away || e.persisted){away=false;sync();}});
   listen(document,'freeze',()=>{save();disconnect();});
-  listen(document,'resume',sync);
+  function wake(){
+    if(away || document.hidden)return;
+    if(state.socket && Date.now()-lastWake<350)return;
+    lastWake=Date.now();
+    sync();
+  }
+  // Control Center / Quick Settings may return focus without hiding the page.
+  listen(window,'blur',()=>{blurAt=Date.now();});
+  listen(window,'focus',()=>{
+    if(blurAt && Date.now()-blurAt>750)wake();
+    blurAt=0;
+  });
+  listen(document,'resume',wake);
   listen(document,'visibilitychange',()=>{
     if(document.hidden){
+      lastWake=pingAt=0;
       save();
       // A paused timer may be delivered hours later on unlock.
       if(pending || !state.socket)disconnect();
       return;
     }
-    sync();
+    wake();
   });
   listen(document.getElementById('leave-room'),'click',()=>{
     if(!confirm(state.data?.isHost?'Leave and pass host controls to another player?':'Leave this room?'))return;

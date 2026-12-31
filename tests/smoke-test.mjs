@@ -15,6 +15,7 @@ class MockStorage {
   async put(key,value){if(typeof key==='object')for(const [k,v]of Object.entries(key))this.data.set(k,v);else this.data.set(key,value)}
 }
 class MockWS {
+  accept(){this.accepted=true}
   sent=[];
   closed=false;
   serializeAttachment(a){this.attachment=a}
@@ -186,3 +187,17 @@ assert.deepEqual(fresh.match,personalBefore);
 assert.deepEqual(playersJak.slice(1).map(ws=>ws.sent.length),seenByOthers);
 assert.ok(!fresh.match.pending && !fresh.match.votes);
 console.log('PASS: targeted wake check, private state and no extra broadcasts');
+
+
+const networkURL='https://example.org/api/phone-check/network';
+function routeRequest(origin) {
+ const req=new Request(networkURL,{headers:{Upgrade:'websocket',Origin:origin}});
+ req.cf={asn:64500};
+ return req;
+}
+assert.equal((await worker.fetch(routeRequest('https://other.example'),{})).status,403);
+assert.equal((await worker.fetch(routeRequest('https://example.org'),{})).status,101);
+assert.equal(lastPair[1].accepted,true);
+assert.deepEqual(lastPair[1].sent,[{network:64500}]);
+assert.equal(lastPair[1].closed,true);
+console.log('PASS: one-shot network observation, no room details, restricted origin');

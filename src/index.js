@@ -31,7 +31,16 @@ export default {
     const url = new URL(request.url);
     // Only the phone test page requests this. It compares routes locally.
     if (url.pathname === '/api/phone-check/network' && request.method === 'GET') {
-      return json({ network: request.cf?.asn || null });
+      const sample={network:request.cf?.asn || null};
+      if (request.headers.get('Upgrade')?.toLowerCase()!=='websocket') return json(sample);
+      // A new one-shot connection samples the current route independently
+      // of the persistent HTTP connection. No provider is stored in a room.
+      if (request.headers.get('Origin')!==url.origin) return json({error:'Invalid origin.'},403);
+      const [client,server]=Object.values(new WebSocketPair());
+      server.accept();
+      server.send(JSON.stringify(sample));
+      server.close(1000,'Complete');
+      return new Response(null,{status:101,webSocket:client});
     }
     if (url.pathname === '/api/health') return json({ ok: true, service: 'Devil’s Plan English Multiplayer' });
     if (url.pathname.startsWith('/api/pocket/')) {
