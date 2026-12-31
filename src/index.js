@@ -29,6 +29,10 @@ function safeName(s) { return String(s || 'Player').trim().slice(0, 24) || 'Play
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Only the phone test page requests this. It compares routes locally.
+    if (url.pathname === '/api/phone-check/network' && request.method === 'GET') {
+      return json({ network: request.cf?.asn || null });
+    }
     if (url.pathname === '/api/health') return json({ ok: true, service: 'Devil’s Plan English Multiplayer' });
     if (url.pathname.startsWith('/api/pocket/')) {
       return routePocket(request, env);
@@ -216,16 +220,17 @@ export class GameRoom extends DurableObject {
     };
   }
 
-  async broadcast() {
-    const sockets = this.liveSockets();
+  async broadcast(recipient=null,syncId) {
+    const sockets = recipient ? [recipient] : this.liveSockets();
     if (!sockets.length) return;
     // Read shared data once, but always build each private view separately.
     const {shared,match} = await this.roomSnapshot();
     for (const ws of sockets) {
       try {
         const player=ws.deserializeAttachment();
+        if (player.retired) continue;
         const personal=match ? (isJak(match.gameId)?viewJak:view)(match,player.sessionId) : null;
-        ws.send(JSON.stringify({...shared,isHost:Boolean(player.host),match:personal}));
+        ws.send(JSON.stringify({...shared,syncId,isHost:Boolean(player.host),match:personal}));
       } catch { /* closed during broadcast */ }
     }
   }
@@ -245,6 +250,12 @@ export class GameRoom extends DurableObject {
       this.retire(ws,4002,'Left room');
       await this.updateHost(meta,await this.ctx.storage.get('match'),client.host);
       await this.broadcast();
+      return;
+    }
+    if (msg.type==='sync' && Number.isSafeInteger(msg.syncId)) {
+      // A phone can wake with buffered events. Return a fresh personal view
+      // to just this connection, without disturbing other players' editors.
+      await this.broadcast(ws,msg.syncId);
       return;
     }
     if (msg.type==='ping') {

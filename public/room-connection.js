@@ -7,7 +7,11 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
   const url=new URL('/api/rooms/'+code+'/socket',location.href);
   url.protocol=location.protocol==='https:'?'wss:':'ws:';
   url.search=new URLSearchParams({name:nick,sessionId:id,hostToken:token,resume});
-  let socket,timer,heartbeat,stopped=false,away=false,attempts=0,seen=0;
+  const listeners=new AbortController();
+  const listen=(target,type,fn)=>target?.addEventListener(type,fn,{signal:listeners.signal});
+  let socket,timer,heartbeat,routeTimer,ackTimer,moveTimer;
+  let stopped=false,away=false,attempts=0,seen=0,opened=0;
+  let sequence=0,pending=0,lastRouteCheck=0;
   const status=(label,live=false)=>{
     net.textContent=label;
     net.classList.toggle('connected',live);
@@ -15,7 +19,11 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
   net.setAttribute('role','status');
   function disconnect(){
     clearTimeout(timer);
+    clearTimeout(ackTimer);
+    clearTimeout(routeTimer);
+    clearTimeout(moveTimer);moveTimer=0;
     clearInterval(heartbeat);
+    pending=0;
     const old=socket;
     socket=state.socket=null;
     if(old && old.readyState<2)old.close();
@@ -23,16 +31,22 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
   function retry(){
     disconnect();
     if(stopped||away)return;
-    if(!navigator.onLine){status('Offline · waiting for network');return;}
-    status('Reconnecting…');
+    if(!navigator.onLine)status('Offline · waiting for network');
+    else status('Reconnecting…');
+    if(document.hidden)return;
     const delay=Math.min(12000,500*2**Math.min(attempts++,5));
     timer=setTimeout(connect,delay+Math.random()*250);
   }
   function connect(){
     if(stopped||away)return;
     disconnect();
-    if(!navigator.onLine){status('Offline · waiting for network');return;}
+    if(!navigator.onLine){
+      status('Offline · waiting for network');
+      if(!document.hidden)timer=setTimeout(connect,5000);
+      return;
+    }
     status(state.data?'Reconnecting…':'Connecting…');
+    opened=Date.now();
     const ws=socket=new WebSocket(url.href);
     timer=setTimeout(retry,10000);
     ws.onmessage=event=>{
@@ -41,20 +55,24 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
       try{
         const data=JSON.parse(event.data);
         if(data.type==='pong')return;
-        if(data.type==='error'){flash(data.message);return;}
+        if(data.type==='error'){clearTimeout(moveTimer);moveTimer=0;flash(data.message);return;}
         if(data.type!=='state')return;
+        // Ignore queued pre-suspension frames until a matching reply comes back.
+        if(pending && data.syncId!==pending)return;
+        pending=0;
+        clearTimeout(moveTimer);moveTimer=0;
+        clearTimeout(ackTimer);
         if(!state.socket){
           clearTimeout(timer);
           state.socket=ws;
           attempts=0;
-          document.getElementById('error').classList.add('hidden');
-          // Chrome can remain in CLOSING without delivering a close event.
-          // Check locally without sending extra network traffic.
-          let lastPing=Date.now();
+          document.getElementById('error')?.classList.add('hidden');
+          let lastPing=seen;
           heartbeat=setInterval(()=>{
-            if(ws!==socket)return;
+            if(ws!==socket||document.hidden||pending)return;
             const now=Date.now();
-            if(ws.readyState!==WebSocket.OPEN || now-seen>21000)return retry();
+            if(ws.readyState!==WebSocket.OPEN)return retry();
+            if(now-seen>17000)return connect();
             if(now-lastPing>=12000){
               lastPing=now;
               ws.send('{"type":"ping"}');
@@ -68,23 +86,48 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
     ws.onclose=e=>{
       if(ws!==socket)return;
       if([4001,4002].includes(e.code)||e.reason==='Room expired'){
-        stopped=true;
-        disconnect();
+        stop();
         status(e.code===4001?'Active in another tab':e.reason);
         return;
       }
       retry();
     };
   }
+
+  // A radio handoff can leave WebSocket.OPEN on a dead route. Check both
+  // directions before accepting new moves. Replace only an unresponsive socket.
+  function sync(){
+    if(stopped || away || document.hidden || pending)return;
+    if(!state.socket || socket.readyState!==WebSocket.OPEN){
+      if(socket && socket.readyState<2 && Date.now()-opened<3000)return;
+      return connect();
+    }
+    pending=++sequence;
+    status('Syncing…');
+    ackTimer=setTimeout(connect,3000);
+    try{socket.send(JSON.stringify({type:'sync',syncId:pending}));}
+    catch{connect();}
+  }
+
+  function stop(){
+    stopped=true;
+    listeners.abort();
+    disconnect();
+  }
+
   // Never queue a tap for a later turn. Wait for the first personalized snapshot.
   function send(msg){
-    if(state.socket?.readyState!==WebSocket.OPEN){
+    if(state.socket?.readyState!==WebSocket.OPEN || (pending && msg.type!=='leave')){
       flash('Reconnecting. Wait for Live and try again.');
       return false;
     }
     const m=state.data?.match;
     if(m && ['game_action','next_round'].includes(msg.type))
       msg.stage=[m.id,m.round,m.phase,m.deadline].join(':');
+    // A missing update after a move warrants an early check even on phones
+    // with no connection-change events. The move itself is never replayed.
+    if(['game_action','next_round','start_match','ready'].includes(msg.type) && !moveTimer)
+      moveTimer=setTimeout(()=>{moveTimer=0;sync();},2500);
     state.socket.send(JSON.stringify(msg));
     return true;
   }
@@ -115,25 +158,39 @@ window.connectRoom = function ({state,code,nick,token,net,home,receive,flash}) {
     return ()=>{if(input() && draft.value!=null)input().value=draft.value;};
   }
   for(const event of ['input','change','click','pointerup','pointercancel'])
-    document.addEventListener(event,e=>{
+    listen(document,event,e=>{
       if(e.target.closest?.('#play,#stage'))save();
     });
-  addEventListener('offline',()=>{save();disconnect();status('Offline · waiting for network');});
-  addEventListener('online',()=>{if(!socket || socket.readyState>=2)connect();});
-  addEventListener('pagehide',()=>{away=true;save();disconnect();});
-  addEventListener('pageshow',()=>{if(away){away=false;connect();}});
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){save();return;}
-    // A phone can wake with an apparently OPEN socket on an obsolete network.
-    if(!socket || socket.readyState!==WebSocket.CONNECTING)connect();
+  listen(window,'offline',()=>{save();disconnect();status('Offline · waiting for network');});
+  listen(window,'online',sync);
+  listen(navigator.connection,'change',()=>{
+    // NetworkInformation also fires for bandwidth estimates. Coalesce bursts.
+    clearTimeout(routeTimer);
+    routeTimer=setTimeout(()=>{
+      if(Date.now()-lastRouteCheck<4000)return;
+      lastRouteCheck=Date.now();
+      sync();
+    },250);
   });
-  document.getElementById('leave-room').onclick=()=>{
+  listen(window,'pagehide',()=>{away=true;save();disconnect();});
+  listen(window,'pageshow',e=>{if(away || e.persisted){away=false;sync();}});
+  listen(document,'freeze',()=>{save();disconnect();});
+  listen(document,'resume',sync);
+  listen(document,'visibilitychange',()=>{
+    if(document.hidden){
+      save();
+      // A paused timer may be delivered hours later on unlock.
+      if(pending || !state.socket)disconnect();
+      return;
+    }
+    sync();
+  });
+  listen(document.getElementById('leave-room'),'click',()=>{
     if(!confirm(state.data?.isHost?'Leave and pass host controls to another player?':'Leave this room?'))return;
     if(state.socket)send({type:'leave'});
-    stopped=true;
-    disconnect();
+    stop();
     location.assign(home);
-  };
+  });
   connect();
-  return {send,restore};
+  return {send,restore,sync,stop};
 };

@@ -174,3 +174,15 @@ await room.alarm();
 assert.equal(finalGuest.sent.at(-1).isHost,true);
 assert.equal(ctx.at,null);
 console.log('PASS: interrupted turns, private seat proof, stale taps, host grace, explicit exit and silent disconnect');
+
+// A foreground check returns only this seat's private projection. No room-wide
+// redraw or phase change, even when the client has missed earlier messages.
+const seenByOthers=playersJak.slice(1).map(ws=>ws.sent.length);
+const personalBefore=playersJak[0].sent.at(-1).match;
+await roomJak.webSocketMessage(playersJak[0],JSON.stringify({type:'sync',syncId:17}));
+const fresh=playersJak[0].sent.at(-1);
+assert.equal(fresh.syncId,17);
+assert.deepEqual(fresh.match,personalBefore);
+assert.deepEqual(playersJak.slice(1).map(ws=>ws.sent.length),seenByOthers);
+assert.ok(!fresh.match.pending && !fresh.match.votes);
+console.log('PASS: targeted wake check, private state and no extra broadcasts');
